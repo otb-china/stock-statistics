@@ -2,7 +2,7 @@ import { computed, ref, type ComputedRef, type Ref } from "vue";
 import dayjs from "dayjs";
 import { toastSuccess, toastError } from "@/utils/toast";
 import type { useStockRecords } from "./useStockRecords";
-import { createEmptyOrderForm, createId, isValidAmount, moneyCents, recipeQuantities, recipeUnitCost, requiredMaterialQuantity, summarizeOrders } from "@/utils/stockData.ts";
+import { createEmptyOrderForm, createId, DEFAULT_PLATFORM_FEE_RATE, isValidAmount, moneyCents, recipeQuantities, recipeUnitCost, requiredMaterialQuantity, summarizeOrders } from "@/utils/stockData.ts";
 import type { Material, Order, OrderEditorType, Product, ProductRecipe } from "@/types/stock";
 
 interface UseOrderActionsOptions {
@@ -181,6 +181,7 @@ export function useOrderActions(options: UseOrderActionsOptions) {
     unitCost.value = recipeUnitCost(product.recipe, options.materials.value);
     requiresManualCost.value = unitCost.value === undefined;
     orderInfo.value.form.shippingFee = productShippingFee(product);
+    orderInfo.value.form.platformFeeRate = product.platformFeeRate ?? DEFAULT_PLATFORM_FEE_RATE;
     updateOrderAmounts(orderInfo.value.form.quantity);
   }
 
@@ -190,7 +191,7 @@ export function useOrderActions(options: UseOrderActionsOptions) {
     const { quantity } = orderInfo.value.form;
     if (!Number.isSafeInteger(quantity) || quantity < 1) return toastError("请输入有效件数");
     applyProductAmounts(product);
-    toastSuccess(requiresManualCost.value ? "售价和运费已同步，请手动填写成本" : "订单金额已同步");
+    toastSuccess(requiresManualCost.value ? "售价、运费和平台服务费已同步，请手动填写成本" : "订单金额已同步");
   }
 
   function updateOrderAmounts(quantity: number) {
@@ -239,18 +240,14 @@ export function useOrderActions(options: UseOrderActionsOptions) {
     }
     orderInfo.value.type = "add";
     orderInfo.value.showProductPicker = product === undefined;
-    unitPrice.value = selectedProduct.defaultValue || 0;
-    unitCost.value = recipeUnitCost(selectedProduct.recipe, options.materials.value);
-    requiresManualCost.value = unitCost.value === undefined;
     orderInfo.value.form = {
       id: "",
       title: selectedProduct.name,
       value: 0,
-      shippingFee: productShippingFee(selectedProduct),
       quantity: 1,
       orderDate: dayjs(new Date()).format(options.dateFormat),
     };
-    updateOrderAmounts(1);
+    applyProductAmounts(selectedProduct);
     deductStock.value = true;
     orderInfo.value.show = true;
   }

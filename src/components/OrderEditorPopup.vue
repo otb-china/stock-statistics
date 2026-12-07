@@ -89,6 +89,10 @@
           <span>运费</span>
           <strong>{{ formatMoney(form.shippingFee) }}</strong>
         </div>
+        <div v-if="form.platformFeeRate !== undefined" class="order-amount">
+          <span>平台服务费（{{ form.platformFeeRate }}%）</span>
+          <strong>{{ platformFee === undefined ? '待计算' : formatMoney(platformFee) }}</strong>
+        </div>
         <div class="order-amount" aria-live="polite">
           <span>净收入</span>
           <strong>{{ netIncome === undefined ? '待计算' : formatMoney(netIncome) }}</strong>
@@ -130,7 +134,7 @@
 import { computed } from "vue";
 import DatePicker from "@/components/Date.vue";
 import { Check, InfoFilled, Refresh, Tickets, WarningFilled } from "@element-plus/icons-vue";
-import { formatMoney, isValidAmount, orderNetIncomeCents } from "@/utils/stockData";
+import { formatMoney, isValidAmount, orderNetIncomeCents, platformFeeCents } from "@/utils/stockData";
 import type { Order, OrderEditorType, Product } from "@/types/stock";
 
 const props = defineProps<{
@@ -169,6 +173,11 @@ const calculationModel = computed({
 });
 
 const hasValidCost = computed(() => props.form.cost === undefined ? !props.requiresManualCost : isValidAmount(props.form.cost));
+
+const platformFee = computed(() => {
+  const cents = platformFeeCents(props.form.value, props.form.platformFeeRate);
+  return cents === undefined ? undefined : cents / 100;
+});
 
 const netIncome = computed(() => {
   if (!hasValidCost.value) return undefined;

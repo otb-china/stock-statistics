@@ -2,7 +2,7 @@ import { ref, type Ref } from "vue";
 import { showConfirmDialog } from "vant";
 import { toastSuccess, toastError } from "@/utils/toast";
 import type { useStockRecords } from "./useStockRecords";
-import { createEmptyProductForm, createId, DEFAULT_WARNING_THRESHOLD, isValidAmount, isValidWarningThreshold, moneyCents } from "@/utils/stockData.ts";
+import { createEmptyProductForm, createId, DEFAULT_PLATFORM_FEE_RATE, DEFAULT_WARNING_THRESHOLD, isValidAmount, isValidPlatformFeeRate, isValidWarningThreshold, moneyCents } from "@/utils/stockData.ts";
 import type { EditorType, Material, Product } from "@/types/stock";
 
 interface UseProductEditorOptions {
@@ -32,6 +32,7 @@ export function useProductEditor(
     productEditor.value.form = product
       ? {
         ...product,
+        platformFeeRate: product.platformFeeRate ?? DEFAULT_PLATFORM_FEE_RATE,
         freeShipping: product.freeShipping ?? true,
         shippingFee: product.freeShipping === false ? 0 : product.shippingFee ?? 0,
         warningThreshold: product.warningThreshold ?? DEFAULT_WARNING_THRESHOLD,
@@ -92,10 +93,14 @@ export function useProductEditor(
       return;
     }
 
-    const { defaultValue, warningThreshold, freeShipping, shippingFee } = productEditor.value.form;
+    const { defaultValue, warningThreshold, freeShipping, shippingFee, platformFeeRate } = productEditor.value.form;
     const isNew = productEditor.value.type === "add";
     if (!isValidAmount(defaultValue)) {
       toastError("请输入有效的售价");
+      return;
+    }
+    if (!isValidPlatformFeeRate(platformFeeRate)) {
+      toastError("平台服务费率请输入 0 到 100 之间的数字");
       return;
     }
     if (!isValidWarningThreshold(warningThreshold)) {
@@ -115,6 +120,7 @@ export function useProductEditor(
       id: productEditor.value.form.id || createId("product"),
       name,
       defaultValue: moneyCents(defaultValue) / 100,
+      platformFeeRate,
       freeShipping,
       shippingFee: savedShippingFee,
       warningThreshold,

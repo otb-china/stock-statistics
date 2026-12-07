@@ -32,6 +32,23 @@
             <template #prefix>¥</template>
           </el-input-number>
         </label>
+        <label class="form-field">
+          <span class="form-label">
+            平台服务费
+            <small aria-live="polite">{{ platformFee === undefined ? "" : `每件 ${formatMoney(platformFee)}` }}</small>
+          </span>
+          <el-input-number
+            :model-value="form.platformFeeRate"
+            :min="0"
+            :max="100"
+            :controls="false"
+            placeholder="输入服务费率"
+            aria-label="平台服务费率（百分比）"
+            @update:model-value="form.platformFeeRate = $event ?? undefined"
+          >
+            <template #suffix>%</template>
+          </el-input-number>
+        </label>
         <div class="form-field">
           <span class="form-label">运费 <small>{{ form.freeShipping ? "按每笔订单扣除" : "无需填写" }}</small></span>
           <div class="shipping-field" :class="{ 'is-off': !form.freeShipping }">
@@ -195,7 +212,7 @@
 import { computed, ref } from "vue";
 import { Check, Delete, EditPen, Goods, InfoFilled, Plus, Search } from "@element-plus/icons-vue";
 import SwipeRow from "@/components/SwipeRow.vue";
-import { formatMoney, isValidAmount, isValidWarningThreshold, recipeUnitCost } from "@/utils/stockData";
+import { formatMoney, isValidAmount, isValidPlatformFeeRate, isValidWarningThreshold, platformFeeCents, recipeUnitCost } from "@/utils/stockData";
 import type { EditorType, Material, ProductEditorForm } from "@/types/stock";
 
 const props = defineProps<{
@@ -267,11 +284,19 @@ function confirmPicker() {
 
 const unitCost = computed(() => recipeUnitCost(props.form.recipe, props.materials));
 
+const platformFee = computed(() => {
+  const { defaultValue, platformFeeRate } = props.form;
+  if (defaultValue === undefined || platformFeeRate === undefined) return undefined;
+  const cents = platformFeeCents(defaultValue, platformFeeRate);
+  return cents === undefined ? undefined : cents / 100;
+});
+
 const canSubmit = computed(() => {
-  const { name, defaultValue, warningThreshold, freeShipping, shippingFee } = props.form;
+  const { name, defaultValue, warningThreshold, freeShipping, shippingFee, platformFeeRate } = props.form;
   return Boolean(name.trim()
     && unitCost.value !== undefined
     && isValidAmount(defaultValue)
+    && isValidPlatformFeeRate(platformFeeRate)
     && isValidWarningThreshold(warningThreshold)
     && (!freeShipping || isValidAmount(shippingFee)));
 });

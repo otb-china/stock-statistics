@@ -43,6 +43,7 @@ export function createEmptyProductForm(): ProductEditorForm {
     id: "",
     name: "",
     status: "active",
+    platformFeeRate: DEFAULT_PLATFORM_FEE_RATE,
     freeShipping: true,
     shippingFee: 0,
     warningThreshold: DEFAULT_WARNING_THRESHOLD,
@@ -51,6 +52,11 @@ export function createEmptyProductForm(): ProductEditorForm {
 }
 
 export const DEFAULT_WARNING_THRESHOLD = 1;
+export const DEFAULT_PLATFORM_FEE_RATE = 2;
+
+export function isValidPlatformFeeRate(value: unknown): value is number {
+  return typeof value === "number" && value >= 0 && value <= 100;
+}
 
 export function isValidWarningThreshold(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -100,10 +106,16 @@ export function recipeUnitCost(recipe: ProductRecipe[], materials: Material[]) {
   return isValidAmount(total) ? total : undefined;
 }
 
-export function orderNetIncomeCents({ value, cost, shippingFee = 0 }: Pick<Order, "value" | "cost" | "shippingFee">) {
+export function platformFeeCents(value: number, rate = 0) {
+  if (!isValidAmount(value) || !isValidPlatformFeeRate(rate)) return undefined;
+  return moneyCents(moneyCents(value) / 100 * rate / 100);
+}
+
+export function orderNetIncomeCents({ value, cost, shippingFee = 0, platformFeeRate }: Pick<Order, "value" | "cost" | "shippingFee" | "platformFeeRate">) {
   const orderCost = cost ?? 0;
-  if (!isValidAmount(value) || !isValidAmount(orderCost) || !isValidAmount(shippingFee)) return undefined;
-  return moneyCents(value) - moneyCents(orderCost) - moneyCents(shippingFee);
+  const fee = platformFeeCents(value, platformFeeRate);
+  if (fee === undefined || !isValidAmount(orderCost) || !isValidAmount(shippingFee)) return undefined;
+  return moneyCents(value) - moneyCents(orderCost) - moneyCents(shippingFee) - fee;
 }
 
 export function summarizeOrders(orders: Order[]) {
@@ -136,6 +148,7 @@ export function normalizeProducts(list: RSA[] | undefined): Product[] {
       id: String(item.id || createId("product")),
       name: String(item.name || ""),
       defaultValue: Number(item.defaultValue ?? item.value ?? 0),
+      platformFeeRate: isValidPlatformFeeRate(item.platformFeeRate) ? item.platformFeeRate : DEFAULT_PLATFORM_FEE_RATE,
       freeShipping,
       shippingFee: freeShipping && isValidAmount(item.shippingFee) ? moneyCents(item.shippingFee) / 100 : undefined,
       warningThreshold: isValidWarningThreshold(item.warningThreshold) ? item.warningThreshold : DEFAULT_WARNING_THRESHOLD,
@@ -159,6 +172,7 @@ export function normalizeOrders(list: RSA[] | undefined): Order[] {
     title: String(item.title || ""),
     value: Number(item.value || 0),
     cost: isValidAmount(item.cost) ? moneyCents(item.cost) / 100 : 0,
+    platformFeeRate: isValidPlatformFeeRate(item.platformFeeRate) ? item.platformFeeRate : undefined,
     shippingFee: isValidAmount(item.shippingFee) ? moneyCents(item.shippingFee) / 100 : undefined,
     orderDate: String(item.orderDate || ""),
     quantity: Number.isSafeInteger(item.quantity) && item.quantity > 0 ? item.quantity : 1,
@@ -256,6 +270,9 @@ export function assertValidBackupData({ materials, products, orders }: ResolvedB
   }
   if (orders.some((order) => order?.deductedMaterials !== undefined && !isValidDeduction(order.deductedMaterials))) {
     throw new Error("订单扣料明细无效");
+  }
+  if ([...products, ...orders].some((item) => item?.platformFeeRate !== undefined && !isValidPlatformFeeRate(item.platformFeeRate))) {
+    throw new Error("平台服务费率无效");
   }
   if (orders.some((order) => order?.quantity !== undefined && (!Number.isSafeInteger(order.quantity) || order.quantity <= 0))) {
     throw new Error("订单数量无效");
