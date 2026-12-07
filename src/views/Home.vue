@@ -244,6 +244,7 @@
       v-model:show="productEditor.show"
       :type="productEditor.type"
       :form="productEditor.form"
+      :craftable-count="craftableCountForProduct(productEditor.form)"
       :limiting-materials="limitingMaterials(productEditor.form)"
       :shared-materials="sharedMaterials(productEditor.form)"
       :materials="data"

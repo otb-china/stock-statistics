@@ -36,7 +36,7 @@ export function useMaterialStatus(materials: Ref<Material[]>, products: Ref<Prod
     return { details, maxCount };
   }
 
-  function craftableCountForProduct(product: Product) {
+  function craftableCountForProduct(product: ProductWithRecipe) {
     return productCapacity(product).maxCount;
   }
 
