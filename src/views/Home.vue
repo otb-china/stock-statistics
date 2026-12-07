@@ -148,29 +148,51 @@
           </button>
         </div>
 
-        <div v-if="OrderData.length" ref="orderListRef" class="order-list" :class="{ scrollable: OrderData.length > ORDER_VISIBLE_ROWS }">
-          <SwipeRow
-            v-for="item in OrderData"
-            :key="item.id"
-            class="order-swipe"
-            :label="item.title + '订单'"
-            :actions="[{ name: '删除', icon: Delete, tone: 'danger', callback: () => del(item) }]"
-            swipe-to-trigger
-          >
-            <button class="order-edit" type="button" @click="beforeUpd(item)">
-              <span class="order-avatar" aria-hidden="true">{{ item.title.slice(0, 1) }}</span>
-              <span class="order-info">
-                <strong>{{ item.title }}</strong>
-                <small>{{ formatOrderDate(item.orderDate) }} · {{ item.quantity }} 件</small>
-              </span>
-              <span class="order-amount">
-                <strong>{{ formatOrderIncome(item) }}</strong>
-                <small>收入</small>
-              </span>
+        <template v-if="OrderData.length">
+          <div class="order-list">
+            <SwipeRow
+              v-for="row in visibleOrderRows"
+              :key="row.order.id"
+              class="order-swipe"
+              :label="row.order.title + '订单'"
+              :actions="[{ name: '删除', icon: Delete, tone: 'danger', callback: () => del(row.order) }]"
+              swipe-to-trigger
+            >
+              <button class="order-edit" type="button" @click="beforeUpd(row.order)">
+                <span class="order-date-badge" :class="{ 'is-today': row.date.isToday }" aria-hidden="true">
+                  <small>{{ row.date.month }}</small>
+                  <b>{{ row.date.day }}</b>
+                </span>
+                <span class="order-info">
+                  <strong>{{ row.order.title }}</strong>
+                  <small>{{ row.date.label }} · {{ row.order.quantity }} 件</small>
+                </span>
+                <span class="order-amount">
+                  <strong :class="'is-' + row.income.tone">{{ row.income.text }}</strong>
+                  <small>实收 {{ formatMoney(row.order.value) }}</small>
+                </span>
+              </button>
+            </SwipeRow>
+          </div>
+          <div v-if="OrderData.length > ORDER_PAGE_SIZE" class="order-more-bar">
+            <button
+              v-if="remainingOrderCount > 0"
+              class="order-more-btn"
+              type="button"
+              @click="orderVisibleCount += ORDER_PAGE_STEP"
+            >
+              展开更多（剩余 {{ remainingOrderCount }} 单）
             </button>
-          </SwipeRow>
-
-        </div>
+            <button
+              v-if="orderVisibleCount > ORDER_PAGE_SIZE"
+              class="order-more-btn is-collapse"
+              type="button"
+              @click="orderVisibleCount = ORDER_PAGE_SIZE"
+            >
+              收起
+            </button>
+          </div>
+        </template>
 
         <div v-else class="orders-empty">
           <span class="orders-empty-icon"><el-icon><Tickets /></el-icon></span>
@@ -347,11 +369,13 @@ import dayjs from "dayjs";
 
 const DATE_FORMAT = "YYYY-MM-DD";
 const SCROLL_TOP_THRESHOLD = 240;
-const ORDER_VISIBLE_ROWS = 5;
+const ORDER_PAGE_SIZE = 6;
+const ORDER_PAGE_STEP = 15;
+const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"] as const;
 
 const showScrollTop = ref(false);
 const isScrolled = ref(false);
-const orderListRef = ref<HTMLElement>();
+const orderVisibleCount = ref(ORDER_PAGE_SIZE);
 const currentTheme = ref<ThemeKey>(DEFAULT_THEME);
 const stock = useStockRecords();
 const data = computed(() => stock.records.value.data.materials);
@@ -502,23 +526,46 @@ function refreshToday() {
   dateRefreshTimer = window.setTimeout(refreshToday, now.add(1, "day").startOf("day").diff(now));
 }
 
-function formatOrderIncome(order: Parameters<typeof orderNetIncomeCents>[0]) {
+const visibleOrderRows = computed(() => OrderData.value.slice(0, orderVisibleCount.value).map((order) => ({
+  order,
+  date: orderDateInfo(order.orderDate),
+  income: orderIncomeInfo(order),
+})));
+const remainingOrderCount = computed(() => Math.max(0, OrderData.value.length - visibleOrderRows.value.length));
+
+function orderIncomeInfo(order: Parameters<typeof orderNetIncomeCents>[0]) {
   const cents = orderNetIncomeCents(order);
-  return cents === undefined ? "—" : formatMoney(cents / 100);
+  if (cents === undefined) return { text: "—", tone: "flat" as const };
+  const amount = cents / 100;
+  if (cents > 0) return { text: "+" + formatMoney(amount), tone: "positive" as const };
+  if (cents < 0) return { text: formatMoney(amount), tone: "loss" as const };
+  return { text: formatMoney(0), tone: "flat" as const };
 }
 
 const currentMonthLabel = computed(() => today.value.format("YYYY年M月"));
 const activeProductsCount = computed(() => products.value.filter((item) => item.status === "active").length);
 
-function formatOrderDate(date: string) {
+function orderDateInfo(date: string) {
   const value = dayjs(date);
-  if (!value.isValid()) return date;
-  if (value.isSame(today.value, "day")) return "今天";
-  if (value.isSame(today.value.subtract(1, "day"), "day")) return "昨天";
-  return value.isSame(today.value, "year") ? value.format("M月D日") : value.format("YYYY年M月D日");
+  if (!value.isValid()) return { month: "—", day: "—", label: date, isToday: false };
+  const isToday = value.isSame(today.value, "day");
+  const isYesterday = value.isSame(today.value.subtract(1, "day"), "day");
+  const label = isToday
+    ? "今天"
+    : isYesterday
+      ? "昨天"
+      : value.isSame(today.value, "year")
+        ? WEEKDAYS[value.day()]
+        : value.format("YYYY年");
+  return {
+    month: value.format("M月"),
+    day: value.format("DD"),
+    label,
+    isToday,
+  };
 }
 
-const todayText = computed(() => today.value.format("M月D日") + " · " + ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][today.value.day()]);
+const todayText = computed(() => today.value.format("M月D日") + " · " + WEEKDAYS[today.value.day()]);
 
 function formatMonth(month: string) {
   const [year, value] = month.split("-");
@@ -561,7 +608,7 @@ const storedTheme = themeStorage.getter();
 currentTheme.value = isThemeKey(storedTheme) ? storedTheme : DEFAULT_THEME;
 initOrderMonthData();
 watch(() => orderInfo.value.checkedMonth, () => {
-  orderListRef.value?.scrollTo({ top: 0 });
+  orderVisibleCount.value = ORDER_PAGE_SIZE;
 });
 
 onMounted(() => {
@@ -966,36 +1013,12 @@ button.block-title {
 }
 
 .order-list {
-  --order-row-height: 66px;
   display: flex;
   flex-direction: column;
 }
 
-.order-list.scrollable {
-  max-height: calc(var(--order-row-height) * 5 + 30px);
-  margin-right: -6px;
-  padding-right: 6px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--divider) transparent;
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
-}
-
-.order-list.scrollable::-webkit-scrollbar {
-  width: 4px;
-}
-
-.order-list.scrollable::-webkit-scrollbar-thumb {
-  border-radius: 4px;
-  background: var(--divider);
-}
-
 .order-swipe {
   flex-shrink: 0;
-}
-
-.order-swipe {
   border-radius: 0;
 }
 
@@ -1008,8 +1031,8 @@ button.block-title {
   align-items: center;
   gap: 12px;
   width: 100%;
-  height: var(--order-row-height);
-  padding: 0 2px;
+  min-height: 64px;
+  padding: 10px 2px;
   border: 0;
   background: transparent;
   color: inherit;
@@ -1018,18 +1041,40 @@ button.block-title {
   cursor: pointer;
 }
 
-.order-avatar {
+.order-date-badge {
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   width: 40px;
   height: 40px;
-  border-radius: 50%;
-  background: var(--header-icon-bg);
-  color: var(--accent-strong);
-  font-size: 15px;
-  font-weight: 700;
+  border-radius: 11px;
+  background: var(--surface-soft);
+  line-height: 1.1;
+
+  small {
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: 500;
+  }
+
+  b {
+    margin-top: 2px;
+    color: var(--text-strong);
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &.is-today {
+    background: var(--header-icon-bg);
+
+    small,
+    b {
+      color: var(--accent-strong);
+    }
+  }
 }
 
 .order-info {
@@ -1065,6 +1110,14 @@ button.block-title {
   font-size: 16px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+
+  &.is-positive {
+    color: #1f7f54;
+  }
+
+  &.is-loss {
+    color: var(--danger-text);
+  }
 }
 
 .order-amount small {
@@ -1072,6 +1125,45 @@ button.block-title {
   margin-top: 2px;
   color: var(--text-subtle);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.order-more-bar {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--divider);
+}
+
+.order-more-btn {
+  flex: 1;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--surface-soft);
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+
+  &:active {
+    background: var(--header-icon-bg);
+    transform: scale(0.98);
+  }
+
+  &.is-collapse {
+    flex: 0 0 auto;
+    color: var(--text-muted);
+
+    &:only-child {
+      flex: 1;
+    }
+  }
 }
 
 .orders-empty {

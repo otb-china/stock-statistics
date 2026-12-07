@@ -29,12 +29,24 @@
     </div>
   </div>
 
-  <details v-if="foldedGroups.length" class="material-group">
+  <details v-if="foldedGroups.length" class="material-group" @toggle="onFoldedToggle">
     <summary class="material-group-summary">
-      <span>其他备料 · {{ foldedCount }}</span>
+      <span class="summary-label">
+        其他备料
+        <em class="summary-count">{{ foldedCount }}</em>
+      </span>
       <el-icon class="summary-arrow"><ArrowDown /></el-icon>
     </summary>
-    <section v-for="group in foldedGroups" :key="group.key" class="material-subgroup">
+    <el-input
+      v-if="foldedCount > 6 || foldedSearch"
+      v-model="foldedSearch"
+      class="folded-search"
+      placeholder="搜索备料名称"
+      aria-label="搜索其他备料"
+      :prefix-icon="Search"
+      clearable
+    />
+    <section v-for="group in filteredFoldedGroups" :key="group.key" class="material-subgroup">
       <h4 class="material-subgroup-title">
         <i class="group-dot" :class="'dot-' + group.key"></i>{{ group.title }} · {{ group.items.length }}
       </h4>
@@ -62,12 +74,13 @@
         </SwipeRow>
       </div>
     </section>
+    <p v-if="!filteredFoldedGroups.length" class="folded-empty">没有匹配的备料</p>
   </details>
 </template>
 
 <script lang="ts" setup>
-import { computed } from "vue";
-import { ArrowDown, Delete, Tickets } from "@element-plus/icons-vue";
+import { computed, ref } from "vue";
+import { ArrowDown, Delete, Search, Tickets } from "@element-plus/icons-vue";
 import SwipeRow from "@/components/SwipeRow.vue";
 import { formatMoney } from "@/utils/stockData";
 import type { Material, MaterialGroupKey } from "@/types/stock";
@@ -93,6 +106,8 @@ const emit = defineEmits<{
   history: [item: Material];
 }>();
 
+const foldedSearch = ref("");
+
 const groups = computed(() => {
   const visible = [...props.materials]
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -104,6 +119,21 @@ const openGroups = computed(() => groups.value.filter((group) => !group.folded))
 const foldedGroups = computed(() => groups.value.filter((group) => group.folded));
 const foldedCount = computed(() => foldedGroups.value.reduce((sum, group) => sum + group.items.length, 0));
 
+const filteredFoldedGroups = computed(() => {
+  const query = foldedSearch.value.trim().toLowerCase();
+  if (!query) return foldedGroups.value;
+  return foldedGroups.value
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => item.name.toLowerCase().includes(query)),
+    }))
+    .filter((group) => group.items.length);
+});
+
+function onFoldedToggle(event: Event) {
+  if (!(event.target as HTMLDetailsElement).open) foldedSearch.value = "";
+}
+
 function rowActions(item: Material) {
   return [
     ...(item.untracked ? [] : [{ name: "流水", icon: Tickets, callback: () => emit("history", item) }]),
@@ -114,22 +144,85 @@ function rowActions(item: Material) {
 
 <style lang="scss" scoped>
 .material-group + .material-group {
-  margin-top: 8px;
+  margin-top: 10px;
 }
 
 .material-group-summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 4px;
+  padding: 8px 4px 4px;
   color: var(--text-muted);
   font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
   list-style: none;
 }
 
+.material-group + .material-group .material-group-summary {
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
+}
+
 .material-group-summary::-webkit-details-marker {
   display: none;
+}
+
+.summary-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.summary-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+
+details[open] .material-group-summary {
+  margin-bottom: 8px;
+}
+
+.folded-search {
+  margin-bottom: 10px;
+
+  :deep(.el-input__wrapper) {
+    min-height: 38px;
+    padding: 0 12px;
+    border-radius: 11px;
+    background: var(--field-bg);
+    box-shadow: 0 0 0 1px transparent inset;
+    transition: box-shadow 0.15s ease, background-color 0.15s ease;
+  }
+
+  :deep(.el-input__wrapper.is-focus) {
+    background: var(--surface);
+    box-shadow: 0 0 0 1.5px var(--accent) inset, 0 0 0 3px var(--accent-ring);
+  }
+
+  :deep(.el-input__inner) {
+    color: var(--text-strong);
+    font-size: 13px;
+  }
+
+  :deep(.el-input__prefix) {
+    color: var(--text-subtle);
+  }
+}
+
+.folded-empty {
+  margin: 0;
+  padding: 16px 0 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
 }
 
 .group-dot {
@@ -155,6 +248,7 @@ function rowActions(item: Material) {
 }
 
 .summary-arrow {
+  color: var(--text-subtle);
   transition: transform 0.2s ease;
 }
 
@@ -186,10 +280,20 @@ details[open] .summary-arrow {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 56px;
+  min-height: 58px;
   padding: 8px 10px 8px 14px;
   border-radius: 14px;
   background: var(--surface-soft);
+}
+
+.material-item.is-danger {
+  background: var(--danger-bg);
+}
+
+@supports (background: color-mix(in srgb, red 50%, white)) {
+  .material-item.is-warning {
+    background: color-mix(in srgb, var(--warning-bg) 36%, var(--surface-soft));
+  }
 }
 
 .material-main {
@@ -292,6 +396,19 @@ details[open] .summary-arrow {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.is-warning .material-restock {
+  background: var(--surface);
+  color: var(--warning-text);
+  box-shadow: 0 0 0 1px rgba(175, 119, 13, 0.3) inset;
+}
+
+.is-danger .material-restock {
+  background: var(--danger-text);
+  color: #ffffff;
+  box-shadow: none;
 }
 
 .material-restock:active {

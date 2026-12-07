@@ -8,46 +8,61 @@
     v-for="group in groups"
     :key="String(group.inactive)"
     class="product-group"
-   
   >
     <summary v-if="group.inactive" class="product-group-summary">
-      <span>停产货品 · {{ group.items.length }}</span>
+      <span class="summary-label">
+        停产货品
+        <em class="summary-count">{{ group.items.length }}</em>
+      </span>
       <el-icon class="summary-arrow"><ArrowDown /></el-icon>
     </summary>
     <div class="product-list">
       <SwipeRow
-        v-for="product in group.items"
-        :key="product.id"
-        :label="product.name"
+        v-for="row in group.items"
+        :key="row.product.id"
+        :label="row.product.name"
         :actions="[
           group.inactive
-            ? { name: '恢复', icon: RefreshLeft, callback: () => emit('toggle-status', product) }
-            : { name: '停产', icon: VideoPause, tone: 'warning', callback: () => emit('toggle-status', product) },
-          { name: '删除', icon: Delete, tone: 'danger', callback: () => emit('remove', product.id) },
+            ? { name: '恢复', icon: RefreshLeft, callback: () => emit('toggle-status', row.product) }
+            : { name: '停产', icon: VideoPause, tone: 'warning', callback: () => emit('toggle-status', row.product) },
+          { name: '删除', icon: Delete, tone: 'danger', callback: () => emit('remove', row.product.id) },
         ]"
       >
-      <div class="product-item" :class="{ inactive: group.inactive }">
-        <button class="product-main" type="button" :aria-label="'编辑' + product.name" @click="emit('edit', product)">
-          <span class="product-heading">
-            <span class="product-title">{{ product.name }}</span>
-            <b
-              v-if="productProfit(product) !== undefined"
-              class="product-profit"
-              :class="{ 'is-loss': productProfit(product)! < 0 }"
-              :title="'利润 ' + formatMoney(productProfit(product)!)"
-            >{{ formatMoney(productProfit(product)!) }}</b>
-          </span>
-          <small class="product-meta">{{ product.recipe.length ? product.recipe.length + " 种备料" : "未配置备料" }}</small>
-        </button>
-        <template v-if="!group.inactive">
-          <span v-if="Number.isFinite(craftableCountForProduct(product))" class="product-count" :class="'is-' + craftableStatus(craftableCountForProduct(product), product.warningThreshold)">
-            <strong>{{ craftableCountForProduct(product) }}</strong>
-            <small>可制</small>
-          </span>
-          <button class="product-order" type="button" :aria-label="'为' + product.name + '记单'" @click="emit('order', product)">记单</button>
-        </template>
-        <span v-else class="product-paused">已停产</span>
-      </div>
+        <div
+          class="product-item"
+          :class="group.inactive ? 'inactive' : 'is-' + row.status"
+        >
+          <button class="product-main" type="button" :aria-label="'编辑' + row.product.name" @click="emit('edit', row.product)">
+            <span class="product-heading">
+              <span class="product-title">{{ row.product.name }}</span>
+              <b
+                v-if="row.profit"
+                class="product-profit"
+                :class="'is-' + row.profit.tone"
+                :title="row.profit.title"
+              >{{ row.profit.text }}</b>
+            </span>
+            <small class="product-meta">{{ row.meta }}</small>
+          </button>
+          <template v-if="!group.inactive">
+            <span
+              v-if="row.craftable !== undefined"
+              class="product-count"
+              :class="'is-' + row.status"
+            >
+              <strong>{{ row.craftable }}</strong>
+              <small>{{ row.craftable <= 0 ? "缺料" : "可制" }}</small>
+            </span>
+            <button
+              class="product-order"
+              :class="{ 'is-muted': row.status === 'danger' }"
+              type="button"
+              :aria-label="'为' + row.product.name + '记单'"
+              @click="emit('order', row.product)"
+            >记单</button>
+          </template>
+          <span v-else class="product-paused">已停产</span>
+        </div>
       </SwipeRow>
     </div>
   </component>
@@ -73,20 +88,47 @@ const emit = defineEmits<{
   remove: [id: string];
 }>();
 
-function productProfit(product: Product) {
+function productProfitInfo(product: Product) {
   const cost = recipeUnitCost(product.recipe, props.materials);
   if (cost === undefined) return undefined;
   const shippingFee = product.freeShipping === false ? undefined : product.shippingFee;
   const platformFeeRate = product.platformFeeRate ?? DEFAULT_PLATFORM_FEE_RATE;
   const cents = orderNetIncomeCents({ value: product.defaultValue, cost, shippingFee, platformFeeRate });
-  return cents === undefined ? undefined : cents / 100;
+  if (cents === undefined) return undefined;
+  const amount = cents / 100;
+  if (cents > 0) {
+    return { text: `赚 ${formatMoney(amount)}`, title: `利润 ${formatMoney(amount)}`, tone: "positive" as const };
+  }
+  if (cents < 0) {
+    return { text: `亏 ${formatMoney(Math.abs(amount))}`, title: `亏损 ${formatMoney(Math.abs(amount))}`, tone: "loss" as const };
+  }
+  return { text: "平 ¥0", title: "利润 ¥0", tone: "flat" as const };
+}
+
+function productMeta(product: Product) {
+  const parts: string[] = [];
+  if (Number.isFinite(product.defaultValue)) parts.push(`售 ${formatMoney(product.defaultValue)}`);
+  parts.push(product.recipe.length ? `${product.recipe.length} 种备料` : "未配置备料");
+  return parts.join(" · ");
+}
+
+function toProductRow(product: Product) {
+  const rawCraftable = props.craftableCountForProduct(product);
+  const craftable = Number.isFinite(rawCraftable) ? rawCraftable : undefined;
+  return {
+    product,
+    craftable,
+    status: craftable === undefined ? "safe" : craftableStatus(craftable, product.warningThreshold),
+    profit: productProfitInfo(product),
+    meta: productMeta(product),
+  };
 }
 
 const groups = computed(() => {
   const visible = props.products;
   return [
-    { inactive: false, items: visible.filter((product) => product.status === "active") },
-    { inactive: true, items: visible.filter((product) => product.status === "inactive") },
+    { inactive: false, items: visible.filter((product) => product.status === "active").map(toProductRow) },
+    { inactive: true, items: visible.filter((product) => product.status === "inactive").map(toProductRow) },
   ].filter((group) => group.items.length);
 });
 </script>
@@ -100,18 +142,47 @@ const groups = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 4px;
+  padding: 8px 4px 4px;
   color: var(--text-muted);
   font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
   list-style: none;
+}
+
+.product-group + .product-group .product-group-summary {
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
 }
 
 .product-group-summary::-webkit-details-marker {
   display: none;
 }
 
+.summary-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.summary-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+
+details[open] .product-group-summary {
+  margin-bottom: 8px;
+}
+
 .summary-arrow {
+  color: var(--text-subtle);
   transition: transform 0.2s ease;
 }
 
@@ -128,10 +199,20 @@ details[open] .summary-arrow {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 56px;
+  min-height: 58px;
   padding: 8px 10px 8px 14px;
   border-radius: 14px;
   background: var(--surface-soft);
+}
+
+.product-item.is-danger {
+  background: var(--danger-bg);
+}
+
+@supports (background: color-mix(in srgb, red 50%, white)) {
+  .product-item.is-warning {
+    background: color-mix(in srgb, var(--warning-bg) 36%, var(--surface-soft));
+  }
 }
 
 .product-item.inactive {
@@ -172,6 +253,7 @@ details[open] .summary-arrow {
   overflow: hidden;
   color: var(--text-muted);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -181,11 +263,17 @@ details[open] .summary-arrow {
   padding: 1px 6px;
   border-radius: 6px;
   background: rgba(34, 160, 107, 0.1);
-  color: #23885a;
+  color: #1f7f54;
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 18px;
+  white-space: nowrap;
+
+  &.is-flat {
+    background: rgba(32, 55, 71, 0.06);
+    color: var(--text-muted);
+  }
 
   &.is-loss {
     background: var(--danger-bg);
@@ -215,12 +303,19 @@ details[open] .summary-arrow {
   font-size: 11px;
 }
 
-.product-count.is-warning strong {
+.product-count.is-warning strong,
+.product-count.is-warning small {
   color: var(--warning-text);
 }
 
-.product-count.is-danger strong {
+.product-count.is-danger strong,
+.product-count.is-danger small {
   color: var(--danger-text);
+}
+
+.product-count.is-warning small,
+.product-count.is-danger small {
+  font-weight: 600;
 }
 
 .product-order {
@@ -236,6 +331,13 @@ details[open] .summary-arrow {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  transition: transform 0.15s ease;
+
+  &.is-muted {
+    background: rgba(255, 255, 255, 0.72);
+    color: var(--text-muted);
+    box-shadow: 0 0 0 1px var(--divider) inset;
+  }
 }
 
 .product-order:active {
@@ -253,12 +355,9 @@ details[open] .summary-arrow {
 
 .product-empty {
   margin: 8px 0 0;
+  padding: 8px 0;
   color: var(--text-muted);
   font-size: 12px;
-}
-
-.product-empty {
-  padding: 8px 0;
   text-align: center;
 }
 </style>
