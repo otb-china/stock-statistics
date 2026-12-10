@@ -7,9 +7,19 @@
           <div>
             <h3>{{ type === "add" ? "新增订单" : "编辑订单" }}</h3>
             <p v-if="!showProductPicker">{{ form.title }}</p>
+            <p v-else>选择货品并确认售价、成本与扣料</p>
           </div>
         </div>
-        <el-button v-if="type === 'upd'" size="small" round :icon="Refresh" aria-label="同步订单金额" @click="emit('sync-amounts')">同步</el-button>
+        <button
+          v-if="type === 'upd'"
+          class="pill-button sync-btn"
+          type="button"
+          aria-label="同步订单金额"
+          @click="emit('sync-amounts')"
+        >
+          <el-icon><Refresh /></el-icon>
+          <span>同步</span>
+        </button>
       </div>
 
       <template v-if="showProductPicker">
@@ -33,83 +43,96 @@
         </div>
       </template>
 
-      <div class="form-stack order-fields">
-        <div class="form-row">
-          <div class="form-field">
-            <span class="form-label">件数</span>
-            <el-input-number
-              :model-value="form.quantity || undefined"
-              :min="1"
-              :step="1"
-              aria-label="件数"
-              @update:model-value="emit('quantity-change', $event ?? 0)"
-            />
+      <section class="editor-section" :class="{ 'has-picker': showProductPicker }">
+        <div class="form-stack">
+          <div class="form-row">
+            <div class="form-field">
+              <span class="form-label">件数</span>
+              <el-input-number
+                :model-value="form.quantity || undefined"
+                :min="1"
+                :step="1"
+                aria-label="件数"
+                @update:model-value="emit('quantity-change', $event ?? 0)"
+              />
+            </div>
+            <div class="form-field">
+              <span class="form-label">下单日期</span>
+              <DatePicker
+                class-name="date-control"
+                placeholder="选择下单日期"
+                :default-date="form.orderDate"
+                @date-change="emit('date-change', $event)"
+              />
+            </div>
           </div>
-          <div class="form-field">
-            <span class="form-label">下单日期</span>
-            <DatePicker
-              class-name="date-control"
-              placeholder="选择下单日期"
-              :default-date="form.orderDate"
-              @date-change="emit('date-change', $event)"
-            />
+
+          <div class="form-row">
+            <label class="form-field">
+              <span class="form-label">总售价</span>
+              <van-field
+                :model-value="Number.isFinite(form.value) ? form.value : ''"
+                type="number"
+                placeholder="实收金额"
+                aria-label="总售价"
+                clearable
+                @update:model-value="emit('value-change', $event)"
+              >
+                <template #left-icon><span class="currency">¥</span></template>
+              </van-field>
+            </label>
+            <label class="form-field">
+              <span class="form-label">总成本</span>
+              <van-field
+                :model-value="Number.isFinite(form.cost) ? form.cost : ''"
+                type="number"
+                :placeholder="requiresManualCost ? '请输入成本，无成本填 0' : '留空按 0 元'"
+                aria-label="总成本"
+                clearable
+                @update:model-value="emit('cost-change', $event)"
+              >
+                <template #left-icon><span class="currency">¥</span></template>
+              </van-field>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <section class="order-summary" aria-label="订单核算" aria-live="polite">
+        <div class="summary-head">
+          <span>自动核算</span>
+          <small>{{ feeCaption }}</small>
+        </div>
+
+        <div v-if="hasFees" class="summary-fees">
+          <div v-if="form.shippingFee !== undefined" class="summary-fee-row">
+            <span>运费</span>
+            <strong>{{ formatMoney(form.shippingFee) }}</strong>
+          </div>
+          <div v-if="form.platformFeeRate !== undefined" class="summary-fee-row">
+            <span>平台服务费（{{ form.platformFeeRate }}%）</span>
+            <strong>{{ platformFee === undefined ? "待计算" : formatMoney(platformFee) }}</strong>
           </div>
         </div>
 
-        <div class="form-row">
-          <label class="form-field">
-            <span class="form-label">总售价</span>
-            <van-field
-              :model-value="Number.isFinite(form.value) ? form.value : ''"
-              type="number"
-              placeholder="实收金额"
-              aria-label="总售价"
-              clearable
-              @update:model-value="emit('value-change', $event)"
-            >
-              <template #left-icon><span class="currency">¥</span></template>
-            </van-field>
-          </label>
-          <label class="form-field">
-            <span class="form-label">总成本</span>
-            <van-field
-              :model-value="Number.isFinite(form.cost) ? form.cost : ''"
-              type="number"
-              :placeholder="requiresManualCost ? '请输入成本，无成本填 0' : '留空按 0 元'"
-              aria-label="总成本"
-              clearable
-              @update:model-value="emit('cost-change', $event)"
-            >
-              <template #left-icon><span class="currency">¥</span></template>
-            </van-field>
-          </label>
-        </div>
-
-        <div v-if="form.shippingFee !== undefined" class="order-amount">
-          <span>运费</span>
-          <strong>{{ formatMoney(form.shippingFee) }}</strong>
-        </div>
-        <div v-if="form.platformFeeRate !== undefined" class="order-amount">
-          <span>平台服务费（{{ form.platformFeeRate }}%）</span>
-          <strong>{{ platformFee === undefined ? '待计算' : formatMoney(platformFee) }}</strong>
-        </div>
-        <div class="order-income-summary" aria-live="polite">
-          <div class="order-amount order-income-total">
+        <div class="summary-income" :class="{ 'has-fees': hasFees }">
+          <div class="summary-total" :class="incomeTone">
             <span>净收入</span>
-            <strong>{{ income ? formatMoney(income.netIncome / 100) : '待计算' }}</strong>
+            <strong>{{ income ? formatMoney(income.netIncome / 100) : "待计算" }}</strong>
           </div>
-          <template v-if="income?.printIncome">
-            <div class="order-amount order-income-detail">
-              <span>订单</span>
-              <strong>{{ formatMoney(income.orderIncome / 100) }}</strong>
-            </div>
-            <div class="order-amount order-income-detail">
-              <span>耗材</span>
-              <strong>{{ formatMoney(income.printIncome / 100) }}</strong>
-            </div>
-          </template>
+          <div v-if="income?.printIncome" class="summary-breakdown">
+            <span class="summary-breakdown-item" :class="{ 'is-loss': income.orderIncome < 0 }">
+              <em>订单</em>
+              <b>{{ formatMoney(income.orderIncome / 100) }}</b>
+            </span>
+            <i class="summary-breakdown-sep" aria-hidden="true"></i>
+            <span class="summary-breakdown-item" :class="{ 'is-loss': income.printIncome < 0 }">
+              <em>耗材</em>
+              <b>{{ formatMoney(income.printIncome / 100) }}</b>
+            </span>
+          </div>
         </div>
-      </div>
+      </section>
 
       <div v-if="type === 'add'" class="sync-card" :class="{ active: calculationModel }">
         <div>
@@ -191,10 +214,32 @@ const platformFee = computed(() => {
   return cents === undefined ? undefined : cents / 100;
 });
 
+const hasFees = computed(() => props.form.shippingFee !== undefined || props.form.platformFeeRate !== undefined);
+
+const feeCaption = computed(() => {
+  const parts: string[] = [];
+  if (props.form.shippingFee !== undefined) parts.push("运费");
+  if (props.form.platformFeeRate !== undefined) parts.push("服务费");
+  return parts.length ? `已扣除${parts.join("与")}` : "按售价与成本实时计算";
+});
+
 const income = computed(() => hasValidCost.value ? orderIncomeBreakdownCents(props.form) : undefined);
+
+const incomeTone = computed(() => {
+  if (!income.value) return "is-empty";
+  if (income.value.netIncome > 0) return "is-positive";
+  if (income.value.netIncome < 0) return "is-loss";
+  return "";
+});
 </script>
 
 <style lang="scss" scoped>
+.sync-btn {
+  align-self: flex-start;
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+
 .form-section-head.first {
   margin-top: 0;
 }
@@ -278,41 +323,180 @@ const income = computed(() => hasValidCost.value ? orderIncomeBreakdownCents(pro
   color: #ffffff;
 }
 
-.order-fields {
-  margin-top: 18px;
-}
+.editor-section {
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--surface-soft);
 
-.order-amount {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--text-main);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
+  &.has-picker {
+    margin-top: 14px;
+  }
 
-.order-income-summary {
-  display: grid;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: 14px;
-  background: var(--surface-muted);
-}
+  :deep(.el-input__wrapper),
+  :deep(.van-field) {
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--divider) inset;
+    transition: box-shadow 0.15s ease, background-color 0.15s ease;
+  }
 
-.order-income-total {
-  color: var(--text-strong);
-  font-weight: 600;
-}
+  :deep(.el-input__wrapper:hover),
+  :deep(.van-field:hover) {
+    box-shadow: 0 0 0 1px var(--accent-border) inset;
+  }
 
-.order-income-detail {
-  color: var(--text-muted);
-  font-size: 13px;
+  :deep(.el-input__wrapper.is-focus),
+  :deep(.van-field:focus-within) {
+    background: var(--surface);
+    box-shadow: 0 0 0 1.5px var(--accent) inset, 0 0 0 3px var(--accent-ring);
+  }
+
+  :deep(.el-input-number__decrease),
+  :deep(.el-input-number__increase) {
+    background: var(--surface-muted);
+    box-shadow: none;
+  }
+
+  :deep(.el-input-number__decrease.is-disabled),
+  :deep(.el-input-number__increase.is-disabled) {
+    background: transparent;
+  }
 }
 
 .currency {
   margin-right: 2px;
-  color: var(--text-muted);
+  color: var(--text-subtle);
+  font-size: 13px;
   font-weight: 600;
+}
+
+.order-summary {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--header-icon-bg);
+}
+
+.summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+
+  span {
+    color: var(--accent-strong);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  small {
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+}
+
+.summary-fees {
+  display: grid;
+  gap: 6px;
+}
+
+.summary-fee-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+
+  span {
+    color: var(--text-muted);
+  }
+
+  strong {
+    color: var(--text-main);
+    font-weight: 600;
+  }
+}
+
+.summary-income.has-fees {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--accent-border);
+}
+
+.summary-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+
+  span {
+    color: var(--text-strong);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  strong {
+    color: var(--text-strong);
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &.is-positive strong {
+    color: #1f7f54;
+  }
+
+  &.is-loss strong {
+    color: var(--danger-text);
+  }
+
+  &.is-empty strong {
+    color: var(--text-subtle);
+    font-size: 15px;
+    font-weight: 600;
+  }
+}
+
+.summary-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  margin-top: 6px;
+}
+
+.summary-breakdown-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+
+  em {
+    color: var(--text-muted);
+    font-style: normal;
+    font-weight: 500;
+  }
+
+  b {
+    color: var(--text-main);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &.is-loss b {
+    color: var(--danger-text);
+  }
+}
+
+.summary-breakdown-sep {
+  width: 1px;
+  height: 10px;
+  background: var(--accent-border);
 }
 
 .sync-card {
@@ -320,7 +504,7 @@ const income = computed(() => hasValidCost.value ? orderIncomeBreakdownCents(pro
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 16px;
+  margin-top: 12px;
   padding: 14px;
   border: 1.5px solid var(--divider);
   border-radius: 14px;
@@ -348,5 +532,10 @@ const income = computed(() => hasValidCost.value ? orderIncomeBreakdownCents(pro
   color: var(--text-muted);
   font-size: 12px;
   line-height: 1.45;
+}
+
+.info-tip {
+  margin-top: 12px;
+  border-radius: 14px;
 }
 </style>

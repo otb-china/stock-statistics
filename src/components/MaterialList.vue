@@ -52,19 +52,21 @@
         :class="{ 'is-stuck': isAnchorStuck }"
         aria-label="备料分组跳转"
       >
-        <button
-          v-for="group in foldedGroups"
-          :key="group.key"
-          :ref="(el) => setAnchorBtnRef(group.key, el)"
-          class="anchor-chip"
-          :class="{ active: activeAnchor === group.key }"
-          type="button"
-          :aria-current="activeAnchor === group.key ? 'location' : undefined"
-          @click="scrollToGroup(group.key)"
-        >
-          <span>{{ group.title }}</span>
-          <em>{{ group.items.length }}</em>
-        </button>
+        <div ref="anchorTrackRef" class="folded-anchors-track">
+          <button
+            v-for="group in foldedGroups"
+            :key="group.key"
+            :ref="(el) => setAnchorBtnRef(group.key, el)"
+            class="anchor-chip"
+            :class="{ active: activeAnchor === group.key }"
+            type="button"
+            :aria-current="activeAnchor === group.key ? 'location' : undefined"
+            @click="scrollToGroup(group.key)"
+          >
+            <span>{{ group.title }}</span>
+            <em>{{ group.items.length }}</em>
+          </button>
+        </div>
       </nav>
       <section
         v-for="group in foldedGroups"
@@ -142,6 +144,7 @@ const emit = defineEmits<{
 const foldedOpen = ref(false);
 const foldedBodyRef = ref<HTMLElement | null>(null);
 const anchorNavRef = ref<HTMLElement | null>(null);
+const anchorTrackRef = ref<HTMLElement | null>(null);
 const activeAnchor = ref<FoldedGroupKey | null>(null);
 const isAnchorStuck = ref(false);
 
@@ -214,11 +217,11 @@ function updateActiveFromScroll() {
 }
 
 function scrollChipIntoView(key: FoldedGroupKey) {
-  const nav = anchorNavRef.value;
+  const track = anchorTrackRef.value;
   const btn = anchorBtnRefs.get(key);
-  if (!nav || !btn) return;
-  const targetLeft = btn.offsetLeft - (nav.clientWidth - btn.offsetWidth) / 2;
-  nav.scrollTo({ left: Math.max(0, targetLeft), behavior: "smooth" });
+  if (!track || !btn) return;
+  const targetLeft = btn.offsetLeft - (track.clientWidth - btn.offsetWidth) / 2;
+  track.scrollTo({ left: Math.max(0, targetLeft), behavior: "smooth" });
 }
 
 function scrollToGroup(key: FoldedGroupKey) {
@@ -373,23 +376,28 @@ function rowActions(item: Material) {
   position: sticky;
   top: var(--page-header-height, calc(68px + env(safe-area-inset-top)));
   z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: 0 0 8px;
   padding: 8px 0 10px;
   background: var(--surface);
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
   transition: box-shadow 0.2s ease;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
 
   &.is-stuck {
     box-shadow: 0 1px 0 var(--divider), 0 6px 14px -8px rgba(20, 40, 60, 0.14);
+  }
+}
+
+.folded-anchors-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
   }
 }
 
