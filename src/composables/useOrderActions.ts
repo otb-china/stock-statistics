@@ -131,7 +131,8 @@ export function useOrderActions(options: UseOrderActionsOptions) {
   }
 
   function productShippingFee(product: Product) {
-    return product.freeShipping === false ? undefined : product.shippingFee;
+    if (product.freeShipping === false) return undefined;
+    return product.shippingFee && product.shippingFee > 0 ? product.shippingFee : undefined;
   }
 
   function initOrderMonthData() {

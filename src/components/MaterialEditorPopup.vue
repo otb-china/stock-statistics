@@ -13,6 +13,16 @@
             <p v-else>{{ type === "add" ? "录入备料名称和当前库存" : "修改库存会记录为盘点调整" }}</p>
           </div>
         </div>
+        <button
+          v-if="type === 'edit' && !form.printing && !form.untracked"
+          class="pill-button history-btn"
+          type="button"
+          aria-label="查看库存流水"
+          @click="emit('history', form)"
+        >
+          <el-icon><Tickets /></el-icon>
+          <span>流水</span>
+        </button>
       </div>
 
       <div
@@ -200,13 +210,7 @@
         </div>
       </section>
 
-      <button v-if="type === 'edit' && !form.printing && !form.untracked" class="link-row" type="button" @click="emit('history', form)">
-        <el-icon><Tickets /></el-icon>
-        <span>查看库存流水</span>
-        <el-icon><ArrowRight /></el-icon>
-      </button>
-
-      <div class="popup-footer">
+      <div v-if="type === 'add' || hasChanges" class="popup-footer">
         <el-button
           type="primary"
           size="large"
@@ -220,18 +224,34 @@
     </div>
   </van-popup>
 
-  <van-popup v-model:show="productPickerShow" position="bottom" round destroy-on-close aria-label="关联货品">
-    <div class="popup-body">
-      <div class="popup-head">
-        <div class="popup-title"><h3>关联货品</h3></div>
+  <van-popup v-model:show="productPickerShow" position="bottom" round teleport="body" destroy-on-close aria-label="关联货品">
+    <div class="popup-body picker-body">
+      <div class="popup-head picker-head MB12">
+        <h3>关联货品</h3>
+        <div class="picker-head-meta">
+          <span>已选 {{ selectedProductIds.length }} / {{ products.length }}</span>
+          <button v-if="selectedProductIds.length" class="picker-clear" type="button" @click="clearSelectedProducts">清空</button>
+        </div>
       </div>
-      <van-checkbox-group v-model="selectedProductIds" class="product-options" data-no-swipe-close>
-        <van-checkbox v-for="product in products" :key="product.id" :name="product.id">
-          {{ product.name }}
-        </van-checkbox>
-      </van-checkbox-group>
+      <div class="picker-list" data-no-swipe-close>
+        <button
+          v-for="product in products"
+          :key="product.id"
+          class="picker-item"
+          :class="{ checked: selectedProductIds.includes(product.id) }"
+          type="button"
+          :aria-pressed="selectedProductIds.includes(product.id)"
+          @click="toggleProductSelection(product.id)"
+        >
+          <span class="picker-check"><el-icon><Check /></el-icon></span>
+          <span class="picker-name">{{ product.name }}</span>
+          <small>{{ formatMoney(product.defaultValue || 0) }} · {{ product.recipe.length }} 种备料</small>
+        </button>
+      </div>
       <div class="popup-footer">
-        <el-button class="submit-button" type="primary" @click="productPickerShow = false">完成</el-button>
+        <el-button class="submit-button" type="primary" @click="productPickerShow = false">
+          完成{{ selectedProductIds.length ? `（${selectedProductIds.length}）` : "" }}
+        </el-button>
       </div>
     </div>
   </van-popup>
@@ -239,7 +259,7 @@
 
 <script lang="ts" setup>
 import { computed, ref, watch } from "vue";
-import { ArrowDown, ArrowRight, Box, Printer, Tickets } from "@element-plus/icons-vue";
+import { ArrowDown, Box, Check, Printer, Tickets } from "@element-plus/icons-vue";
 import { formatMoney, isValidAmount, moneyCents, printMaterialAmounts, printPricePerGram } from "@/utils/stockData";
 import type { EditorType, Material, MaterialProductLink, PrintFilament, Product } from "@/types/stock";
 
@@ -278,7 +298,16 @@ const selectedFilament = computed(() => {
 const selectedFilamentPricePerGram = computed(() => {
   return selectedFilament.value ? printPricePerGram(selectedFilament.value, props.printPriceMultiplier) : undefined;
 });
+interface MaterialSnapshot {
+  name: string;
+  num: number;
+  unitCost: number | undefined;
+  untracked: boolean;
+  printing?: { filamentId: string; grams: number };
+}
+
 const originalNum = ref<number | null>(null);
+const initialSnapshot = ref<MaterialSnapshot | null>(null);
 const printDraft = ref<Material["printing"]>();
 const filamentSelectRef = ref<{ blur?: () => void } | null>(null);
 const productPickerShow = ref(false);
@@ -289,9 +318,36 @@ const selectedProductIds = computed({
 });
 const selectedProductsText = computed(() => selectedProductIds.value.map((id) => productNames.value.get(id)).filter(Boolean).join("、"));
 
+const hasChanges = computed(() => {
+  if (props.type !== "edit") return true;
+  const init = initialSnapshot.value;
+  if (!init) return true;
+  if (props.form.name.trim() !== init.name) return true;
+  const currPrinting = props.form.printing;
+  if (Boolean(currPrinting) !== Boolean(init.printing)) return true;
+  if (currPrinting && init.printing) {
+    return currPrinting.filamentId !== init.printing.filamentId
+      || currPrinting.grams !== init.printing.grams;
+  }
+  const currUntracked = Boolean(props.form.untracked);
+  if (currUntracked !== init.untracked) return true;
+  if (props.form.unitCost !== init.unitCost) return true;
+  if (!currUntracked && props.form.num !== init.num) return true;
+  return false;
+});
+
 watch(() => props.show, (show) => {
   if (show) {
     originalNum.value = props.type === "edit" ? props.form.num : null;
+    initialSnapshot.value = props.type === "edit"
+      ? {
+        name: props.form.name.trim(),
+        num: props.form.num,
+        unitCost: props.form.unitCost,
+        untracked: Boolean(props.form.untracked),
+        printing: props.form.printing ? { ...props.form.printing } : undefined,
+      }
+      : null;
     printDraft.value = props.form.printing;
   } else {
     productPickerShow.value = false;
@@ -346,9 +402,26 @@ function openProductPicker() {
   if (focused instanceof HTMLInputElement) focused.blur();
   productPickerShow.value = true;
 }
+
+function toggleProductSelection(productId: string) {
+  const current = selectedProductIds.value;
+  selectedProductIds.value = current.includes(productId)
+    ? current.filter((id) => id !== productId)
+    : [...current, productId];
+}
+
+function clearSelectedProducts() {
+  selectedProductIds.value = [];
+}
 </script>
 
 <style lang="scss" scoped>
+.history-btn {
+  align-self: flex-start;
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+
 .type-segment {
   position: relative;
   display: grid;
@@ -647,9 +720,125 @@ function openProductPicker() {
   flex-shrink: 0;
 }
 
-.product-options :deep(.van-checkbox) {
-  min-height: 44px;
-  padding: 6px 0;
+.picker-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+
+  h3 {
+    margin: 0;
+    color: var(--text-strong);
+    font-size: 18px;
+  }
+}
+
+.picker-head-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+
+  span {
+    color: var(--text-muted);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.picker-clear {
+  padding: 3px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+
+  &:active {
+    color: var(--danger-text);
+    background: var(--danger-bg);
+  }
+}
+
+.picker-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.picker-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  padding: 10px 11px;
+  border: 1.5px solid transparent;
+  border-radius: 14px;
+  background: var(--surface-soft);
+  color: var(--text-main);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+
+  small {
+    grid-column: 2;
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &.checked {
+    border-color: var(--accent);
+    background: var(--header-icon-bg);
+
+    .picker-name {
+      color: var(--accent-strong);
+    }
+
+    .picker-check {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: #ffffff;
+    }
+  }
+}
+
+.picker-check {
+  display: inline-flex;
+  grid-row: span 2;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--divider);
+  border-radius: 50%;
+  background: var(--surface);
+  color: transparent;
+  font-size: 12px;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.picker-name {
+  overflow: hidden;
+  color: var(--text-strong);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .product-link-row {
@@ -682,20 +871,24 @@ function openProductPicker() {
 
 .quick-steps button {
   flex: 1;
-  padding: 8px 0;
-  border: 1px solid var(--divider);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--text-main);
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--header-icon-bg);
+  color: var(--accent-strong);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.15s ease, filter 0.15s ease;
 }
 
 .quick-steps button:active {
-  background: var(--header-icon-bg);
-  color: var(--accent-strong);
+  transform: scale(0.96);
+  filter: brightness(0.95);
 }
 </style>
 

@@ -131,6 +131,7 @@ type FoldedGroupKey = Extract<(typeof GROUPS)[number], { folded: true }>["key"];
 const props = defineProps<{
   materials: Material[];
   groupKey: (item: Material) => MaterialGroupKey;
+  remainingProduction: (item: Material) => number;
   relatedSummary: (materialId: string) => string;
 }>();
 
@@ -157,10 +158,24 @@ let scrollLockTimer: number | undefined;
 let scrollRaf = 0;
 
 const groups = computed(() => {
-  const visible = [...props.materials]
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const rows = props.materials.map((item) => ({
+    item,
+    groupKey: props.groupKey(item),
+    remaining: props.remainingProduction(item),
+  }));
   return GROUPS
-    .map((group) => ({ ...group, items: visible.filter((item) => props.groupKey(item) === group.key) }))
+    .map((group) => {
+      const members = rows.filter((row) => row.groupKey === group.key);
+      const tracksStock = group.key !== "printing" && group.key !== "untracked";
+      members.sort((a, b) => {
+        if (tracksStock) {
+          const difference = a.remaining - b.remaining || a.item.num - b.item.num;
+          if (difference) return difference;
+        }
+        return a.item.name.localeCompare(b.item.name);
+      });
+      return { ...group, items: members.map(({ item }) => item) };
+    })
     .filter((group) => group.items.length);
 });
 const openGroups = computed(() => groups.value.filter((group) => !group.folded));

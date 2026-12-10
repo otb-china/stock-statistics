@@ -95,6 +95,7 @@
         <MaterialList
           :materials="data"
           :group-key="materialGroupKey"
+          :remaining-production="remainingProductionForMaterial"
           :related-summary="materialRelatedSummary"
           @edit="openMaterialEditor"
           @remove="removeMaterial"
@@ -260,7 +261,7 @@
     />
 
     <van-popup v-model:show="restock.show" position="bottom" round destroy-on-close>
-      <form v-if="restockMaterial" class="popup-body" @submit.prevent="submitRestock">
+      <form v-if="restockMaterial" class="popup-body restock-popup" @submit.prevent="submitRestock">
         <div class="popup-head">
           <div class="popup-title">
             <span class="popup-icon"><el-icon><Plus /></el-icon></span>
@@ -270,26 +271,40 @@
             </div>
           </div>
         </div>
-        <div class="restock-preview" aria-live="polite">
-          <div>
-            <small>当前库存</small>
-            <strong>{{ restockMaterial.num }}</strong>
+
+        <section class="restock-preview" aria-label="补货库存预览" aria-live="polite">
+          <div class="restock-preview-head">
+            <span>库存预览</span>
+            <small v-if="restockTotal !== null" class="restock-delta">+{{ restock.quantity }}</small>
+            <small v-else>输入数量后实时更新</small>
           </div>
-          <el-icon><Right /></el-icon>
-          <div :class="{ ready: restockTotal !== null }">
-            <small>补货后</small>
-            <strong>{{ restockTotal ?? restockMaterial.num }}</strong>
+          <div class="restock-preview-cols">
+            <div class="restock-metric">
+              <span>当前库存</span>
+              <strong>{{ restockMaterial.num }}</strong>
+            </div>
+            <el-icon class="restock-arrow" :class="{ ready: restockTotal !== null }"><Right /></el-icon>
+            <div class="restock-metric" :class="{ ready: restockTotal !== null }">
+              <span>补货后</span>
+              <strong>{{ restockTotal ?? restockMaterial.num }}</strong>
+            </div>
           </div>
-        </div>
-        <div class="form-field restock-field">
-          <span class="form-label">本次补货数量</span>
-          <el-input-number id="restock-quantity" v-model="restock.quantity" :min="0" aria-label="本次补货数量" />
-        </div>
-        <div class="restock-steps">
-          <button v-for="step in [2, 5, 10]" :key="step" type="button" @click="restock.quantity = (restock.quantity || 0) + step">+{{ step }}</button>
-        </div>
+        </section>
+
+        <section class="restock-card">
+          <div class="form-field">
+            <span class="form-label">本次补货数量</span>
+            <el-input-number id="restock-quantity" v-model="restock.quantity" :min="0" aria-label="本次补货数量" />
+            <div class="restock-steps">
+              <button v-for="step in [2, 5, 10]" :key="step" type="button" @click="restock.quantity = (restock.quantity || 0) + step">+{{ step }}</button>
+            </div>
+          </div>
+        </section>
+
         <div class="popup-footer">
-          <el-button class="submit-button" type="primary" native-type="submit" :disabled="restockTotal === null">确认补库存</el-button>
+          <el-button class="submit-button" type="primary" native-type="submit" :disabled="restockTotal === null">
+            {{ restockTotal !== null ? `确认补库存（+${restock.quantity}）` : "确认补库存" }}
+          </el-button>
         </div>
       </form>
     </van-popup>
@@ -319,7 +334,7 @@
       v-model:show="settingsPopup"
       :theme-options="themeOptions"
       :current-theme="currentTheme"
-      :current-theme-name="currentThemeOption.name"
+      :print-filament-summary="printFilamentSummary"
       :last-export="lastExport"
       :recovery-summary="recoverySummary"
       @configure-printing="openPrintFilamentConfig"
@@ -447,6 +462,12 @@ const settingsPopup = ref(false);
 const printFilamentConfigShow = ref(false);
 const printFilaments = computed(() => stock.records.value.data.printFilaments);
 const printPriceMultiplier = computed(() => stock.records.value.data.printPriceMultiplier);
+const printFilamentSummary = computed(() => {
+  const count = printFilaments.value.length;
+  return count
+    ? `已配 ${count} 种耗材 · 默认 ×${printPriceMultiplier.value} 倍`
+    : "尚未配置耗材，点击添加";
+});
 
 function printProfitForRecipe(recipe: ProductRecipe[]) {
   return recipePrintProfit(recipe, data.value, printFilaments.value, printPriceMultiplier.value);
@@ -487,6 +508,7 @@ const {
   limitingMaterials,
   sharedMaterials,
   materialGroupKey,
+  remainingProductionForMaterial,
   materialRelatedSummary,
 } = useMaterialStatus(data, products);
 
@@ -1422,59 +1444,117 @@ button.block-title {
 
 /* restock popup */
 .restock-preview {
+  padding: 12px 14px 14px;
+  border-radius: 16px;
+  background: var(--header-icon-bg);
+}
+
+.restock-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+
+  span {
+    color: var(--accent-strong);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  small {
+    color: var(--text-muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .restock-delta {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(31, 127, 84, 0.12);
+    color: #1f7f54;
+    font-weight: 700;
+    line-height: 16px;
+  }
+}
+
+.restock-preview-cols {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 10px;
-  padding: 14px;
-  border-radius: 16px;
-  background: var(--surface-soft);
 }
 
-.restock-preview > div {
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--surface);
+.restock-metric {
   text-align: center;
+
+  span,
+  strong {
+    display: block;
+  }
+
+  span {
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  strong {
+    margin-top: 4px;
+    color: var(--text-strong);
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &.ready strong {
+    color: #1f7f54;
+  }
 }
 
-.restock-preview > div.ready {
-  background: var(--stat-income-bg);
-  color: #ffffff;
-}
-
-.restock-preview small,
-.restock-preview strong {
-  display: block;
-}
-
-.restock-preview small {
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-.restock-preview .ready small {
-  color: rgba(255, 255, 255, 0.82);
-}
-
-.restock-preview strong {
-  margin-top: 4px;
-  color: var(--text-strong);
-  font-size: 24px;
-  font-variant-numeric: tabular-nums;
-}
-
-.restock-preview .ready strong {
-  color: #ffffff;
-}
-
-.restock-preview > .el-icon {
+.restock-arrow {
   color: var(--text-subtle);
   font-size: 18px;
+  transition: color 0.15s ease, transform 0.15s ease;
+
+  &.ready {
+    color: #1f7f54;
+    transform: translateX(2px);
+  }
 }
 
-.restock-field {
-  margin-top: 18px;
+.restock-card {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--surface-soft);
+
+  :deep(.el-input__wrapper) {
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--divider) inset;
+  }
+
+  :deep(.el-input__wrapper:hover) {
+    box-shadow: 0 0 0 1px var(--accent-border) inset;
+  }
+
+  :deep(.el-input__wrapper.is-focus) {
+    background: var(--surface);
+    box-shadow: 0 0 0 1.5px var(--accent) inset, 0 0 0 3px var(--accent-ring);
+  }
+
+  :deep(.el-input-number__decrease),
+  :deep(.el-input-number__increase) {
+    background: var(--surface-muted);
+    box-shadow: none;
+  }
+
+  :deep(.el-input-number__decrease.is-disabled),
+  :deep(.el-input-number__increase.is-disabled) {
+    background: transparent;
+  }
 }
 
 .restock-steps {
@@ -1485,15 +1565,24 @@ button.block-title {
 
 .restock-steps button {
   flex: 1;
-  padding: 8px 0;
-  border: 1px solid var(--divider);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--text-main);
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--header-icon-bg);
+  color: var(--accent-strong);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.15s ease, filter 0.15s ease;
+
+  &:active {
+    transform: scale(0.96);
+    filter: brightness(0.95);
+  }
 }
 
 .home-page :deep(.van-popup) {

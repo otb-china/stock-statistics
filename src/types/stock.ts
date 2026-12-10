@@ -44,7 +44,6 @@ export interface Product extends RSA {
 
 export type ProductEditorForm = Pick<Product, "id" | "name" | "status" | "recipe" | "warningThreshold" | "shippingFee" | "platformFeeRate"> & {
   defaultValue?: number;
-  freeShipping: boolean;
 };
 
 export interface Order extends RSA {

@@ -45,7 +45,6 @@ export function createEmptyProductForm(): ProductEditorForm {
     name: "",
     status: "active",
     platformFeeRate: DEFAULT_PLATFORM_FEE_RATE,
-    freeShipping: true,
     shippingFee: 0,
     warningThreshold: DEFAULT_WARNING_THRESHOLD,
     recipe: [],

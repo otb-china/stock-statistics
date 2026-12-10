@@ -33,7 +33,6 @@ export function useProductEditor(
       ? {
         ...product,
         platformFeeRate: product.platformFeeRate ?? DEFAULT_PLATFORM_FEE_RATE,
-        freeShipping: product.freeShipping ?? true,
         shippingFee: product.freeShipping === false ? 0 : product.shippingFee ?? 0,
         warningThreshold: product.warningThreshold ?? DEFAULT_WARNING_THRESHOLD,
         recipe: product.recipe.map((item) => ({ ...item })),
@@ -93,7 +92,7 @@ export function useProductEditor(
       return;
     }
 
-    const { defaultValue, warningThreshold, freeShipping, shippingFee, platformFeeRate } = productEditor.value.form;
+    const { defaultValue, warningThreshold, shippingFee, platformFeeRate } = productEditor.value.form;
     const isNew = productEditor.value.type === "add";
     if (!isValidAmount(defaultValue)) {
       toastError("请输入有效的售价");
@@ -107,21 +106,21 @@ export function useProductEditor(
       toastError("预警阈值请输入大于或等于 0 的整数");
       return;
     }
-    let savedShippingFee: number | undefined;
-    if (freeShipping) {
-      if (!isValidAmount(shippingFee)) {
-        toastError("请输入有效的运费");
-        return;
-      }
-      savedShippingFee = moneyCents(shippingFee) / 100;
+    const rawShippingFee = shippingFee ?? 0;
+    if (!isValidAmount(rawShippingFee)) {
+      toastError("请输入有效的运费");
+      return;
     }
+    const shippingCents = moneyCents(rawShippingFee);
+    const hasShipping = shippingCents > 0;
+    const savedShippingFee = hasShipping ? shippingCents / 100 : undefined;
 
     const productPayload: Product = {
       id: productEditor.value.form.id || createId("product"),
       name,
       defaultValue: moneyCents(defaultValue) / 100,
       platformFeeRate,
-      freeShipping,
+      freeShipping: hasShipping,
       shippingFee: savedShippingFee,
       warningThreshold,
       status: productEditor.value.form.status,

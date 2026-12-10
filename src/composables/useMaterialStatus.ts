@@ -53,6 +53,16 @@ export function useMaterialStatus(materials: Ref<Material[]>, products: Ref<Prod
     return activeProducts.value.filter((product) => product.recipe.some((item) => item.materialId === materialId));
   }
 
+  function remainingProductionForMaterial(item: Material) {
+    if (item.untracked) return 0;
+    let remaining = Infinity;
+    for (const product of activeRelatedProducts(item.id)) {
+      const quantity = recipeQuantities(product.recipe).get(item.id);
+      if (quantity !== undefined) remaining = Math.min(remaining, materialCapacity(item.id, quantity));
+    }
+    return remaining === Infinity ? item.num : remaining;
+  }
+
   function materialStatus(item: Material) {
     if (item.untracked) return "safe";
     if (Number(item.num) <= 0) return "danger";
@@ -100,6 +110,7 @@ export function useMaterialStatus(materials: Ref<Material[]>, products: Ref<Prod
     activeRelatedProducts,
     materialStatus,
     materialGroupKey,
+    remainingProductionForMaterial,
     materialRelatedSummary,
     materialStatusClass,
     recipePreview,

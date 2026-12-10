@@ -6,15 +6,30 @@
           <span class="popup-icon"><el-icon><Setting /></el-icon></span>
           <div>
             <h3>设置</h3>
-            <p>界面主题、打印耗材与数据备份</p>
+            <p>打印耗材、界面主题与数据备份</p>
           </div>
         </div>
       </div>
 
       <div class="settings-section">
         <div class="settings-section-head">
+          <strong>打印配置</strong>
+        </div>
+        <div class="settings-list">
+          <button class="settings-row" type="button" @click="emit('configure-printing')">
+            <span class="settings-row-icon"><el-icon><Printer /></el-icon></span>
+            <span class="settings-row-text">
+              <strong>打印耗材配置</strong>
+              <em>{{ printFilamentSummary }}</em>
+            </span>
+            <el-icon class="settings-row-arrow"><ArrowRight /></el-icon>
+          </button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-head">
           <strong>界面主题</strong>
-          <span>{{ currentThemeName }}</span>
         </div>
         <div class="theme-options">
           <button
@@ -31,19 +46,6 @@
             </span>
             <strong>{{ theme.name }}</strong>
             <em>{{ theme.caption }}</em>
-          </button>
-        </div>
-      </div>
-
-      <div class="settings-section">
-        <div class="settings-list">
-          <button class="settings-row" type="button" @click="emit('configure-printing')">
-            <span class="settings-row-icon"><el-icon><Printer /></el-icon></span>
-            <span class="settings-row-text">
-              <strong>打印耗材配置</strong>
-              <em>设置每公斤成本和每克打印定价</em>
-            </span>
-            <el-icon class="settings-row-arrow"><ArrowRight /></el-icon>
           </button>
         </div>
       </div>
@@ -76,7 +78,7 @@
             <span class="settings-row-icon"><el-icon><RefreshLeft /></el-icon></span>
             <span class="settings-row-text">
               <strong>恢复最近备份</strong>
-              <em>{{ recoverySummary }}</em>
+              <em class="is-wrap">{{ recoverySummary }}</em>
             </span>
             <el-icon class="settings-row-arrow"><ArrowRight /></el-icon>
           </button>
@@ -104,7 +106,7 @@ const props = defineProps<{
   show: boolean;
   themeOptions: ThemeOption[];
   currentTheme: ThemeKey;
-  currentThemeName: string;
+  printFilamentSummary: string;
   lastExport: string;
   recoverySummary: string;
 }>();
@@ -127,7 +129,7 @@ const popupShow = computed({
 
 <style lang="scss" scoped>
 .settings-section + .settings-section {
-  margin-top: 20px;
+  margin-top: 18px;
 }
 
 .settings-section-head {
@@ -140,17 +142,12 @@ const popupShow = computed({
 
 .settings-section-head strong {
   color: var(--text-strong);
-  font-size: 15px;
-}
-
-.settings-section-head span {
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 14px;
 }
 
 .settings-section-head span.muted {
   color: var(--text-subtle);
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -165,13 +162,14 @@ const popupShow = computed({
   flex-direction: column;
   align-items: flex-start;
   min-width: 0;
-  padding: 8px 8px 10px;
+  padding: 7px 7px 9px;
   border: 1.5px solid var(--divider);
-  border-radius: 16px;
+  border-radius: 15px;
   background: var(--surface);
   font: inherit;
   text-align: left;
   cursor: pointer;
+  touch-action: manipulation;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -184,23 +182,23 @@ const popupShow = computed({
   position: relative;
   display: block;
   width: 100%;
-  height: 54px;
-  border-radius: 10px;
+  height: 36px;
+  border-radius: 9px;
 }
 
 .theme-check {
   position: absolute;
-  right: 6px;
-  bottom: 6px;
+  right: 5px;
+  bottom: 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: #ffffff;
   color: var(--accent);
-  font-size: 12px;
+  font-size: 11px;
   opacity: 0;
   transform: scale(0.6);
   transition: opacity 0.15s ease, transform 0.15s ease;
@@ -212,9 +210,9 @@ const popupShow = computed({
 }
 
 .theme-option strong {
-  margin: 8px 2px 0;
+  margin: 7px 2px 0;
   color: var(--text-strong);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .theme-option em {
@@ -235,12 +233,13 @@ const popupShow = computed({
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 14px;
+  padding: 13px 14px;
   border: 0;
   background: transparent;
   font: inherit;
   text-align: left;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .settings-list .settings-row + .settings-row {
@@ -286,8 +285,14 @@ const popupShow = computed({
   color: var(--text-muted);
   font-size: 12px;
   font-style: normal;
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  &.is-wrap {
+    white-space: normal;
+    line-height: 1.45;
+  }
 }
 
 .settings-row-arrow {
@@ -296,9 +301,15 @@ const popupShow = computed({
 }
 
 .danger-row {
-  margin-top: 12px;
+  margin-top: 20px;
   border-radius: 16px;
   background: var(--danger-bg);
+  transition: filter 0.15s ease;
+
+  &:active {
+    background: var(--danger-bg);
+    filter: brightness(0.96);
+  }
 }
 
 .danger-row .settings-row-icon {

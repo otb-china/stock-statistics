@@ -105,9 +105,9 @@
         </div>
 
         <div v-if="hasFees" class="summary-fees">
-          <div v-if="form.shippingFee !== undefined" class="summary-fee-row">
+          <div v-if="hasShippingFee" class="summary-fee-row">
             <span>运费</span>
-            <strong>{{ formatMoney(form.shippingFee) }}</strong>
+            <strong>{{ formatMoney(form.shippingFee!) }}</strong>
           </div>
           <div v-if="form.platformFeeRate !== undefined" class="summary-fee-row">
             <span>平台服务费（{{ form.platformFeeRate }}%）</span>
@@ -214,11 +214,13 @@ const platformFee = computed(() => {
   return cents === undefined ? undefined : cents / 100;
 });
 
-const hasFees = computed(() => props.form.shippingFee !== undefined || props.form.platformFeeRate !== undefined);
+const hasShippingFee = computed(() => Boolean(props.form.shippingFee && props.form.shippingFee > 0));
+
+const hasFees = computed(() => hasShippingFee.value || props.form.platformFeeRate !== undefined);
 
 const feeCaption = computed(() => {
   const parts: string[] = [];
-  if (props.form.shippingFee !== undefined) parts.push("运费");
+  if (hasShippingFee.value) parts.push("运费");
   if (props.form.platformFeeRate !== undefined) parts.push("服务费");
   return parts.length ? `已扣除${parts.join("与")}` : "按售价与成本实时计算";
 });

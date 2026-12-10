@@ -16,120 +16,114 @@
         </div>
       </div>
 
-      <div class="form-stack">
-        <label class="form-field">
-          <span class="form-label">货品名称</span>
-          <el-input v-model="form.name" placeholder="例如：珍珠手链" maxlength="30" clearable />
-        </label>
-
-        <div class="pricing-grid">
+      <section class="editor-section">
+        <div class="form-stack">
           <label class="form-field">
-            <span class="form-label">单件售价</span>
-            <el-input-number
-              :model-value="form.defaultValue"
-              :min="0"
-              :max="100000"
-              :precision="2"
-              :controls="false"
-              placeholder="输入售价"
-              aria-label="单件售价"
-              @update:model-value="form.defaultValue = $event ?? undefined"
-            >
-              <template #prefix>¥</template>
-            </el-input-number>
+            <span class="form-label">货品名称</span>
+            <el-input v-model="form.name" placeholder="例如：珍珠手链" maxlength="30" clearable />
           </label>
 
-          <label class="form-field">
-            <span class="form-label">
-              <span>平台服务费</span>
-              <small v-if="platformFee !== undefined" class="fee-amount" aria-live="polite">{{ formatMoney(platformFee) }}</small>
-            </span>
-            <el-input-number
-              :model-value="form.platformFeeRate"
-              :min="0"
-              :max="100"
-              :controls="false"
-              placeholder="费率"
-              aria-label="平台服务费率（百分比）"
-              @update:model-value="form.platformFeeRate = $event ?? undefined"
-            >
-              <template #suffix>%</template>
-            </el-input-number>
-          </label>
-        </div>
+          <div class="pricing-grid">
+            <label class="form-field">
+              <span class="form-label">单件售价</span>
+              <el-input-number
+                :model-value="form.defaultValue"
+                :min="0"
+                :max="100000"
+                :controls="false"
+                placeholder="输入售价"
+                aria-label="单件售价"
+                @update:model-value="form.defaultValue = $event ?? undefined"
+              >
+                <template #prefix>¥</template>
+              </el-input-number>
+            </label>
 
-        <div class="form-field">
-          <span class="form-label">
-            <span>运费</span>
-            <small>{{ form.freeShipping ? "按每笔订单扣除" : "免扣运费" }}</small>
-          </span>
-          <div class="shipping-field" :class="{ 'is-off': !form.freeShipping }">
-            <el-input-number
-              :model-value="form.freeShipping ? form.shippingFee : undefined"
-              :min="0"
-              :controls="false"
-              :disabled="!form.freeShipping"
-              :placeholder="form.freeShipping ? '输入运费' : '无运费'"
-              aria-label="运费"
-              @update:model-value="onShippingFeeChange"
-            >
-              <template v-if="form.freeShipping" #prefix>¥</template>
-            </el-input-number>
-            <div class="shipping-segment" role="radiogroup" aria-label="是否有运费">
-              <span class="shipping-thumb" aria-hidden="true" />
-              <button
-                type="button"
-                role="radio"
-                :aria-checked="form.freeShipping"
-                :class="{ active: form.freeShipping }"
-                @click="enableShipping"
-              >有</button>
-              <button
-                type="button"
-                role="radio"
-                :aria-checked="!form.freeShipping"
-                :class="{ active: !form.freeShipping }"
-                @click="disableShipping"
-              >无</button>
+            <label class="form-field">
+              <span class="form-label">
+                <span>平台服务费</span>
+                <small v-if="platformFee !== undefined" class="fee-amount" aria-live="polite">{{ formatMoney(platformFee) }}</small>
+              </span>
+              <el-input-number
+                :model-value="form.platformFeeRate"
+                :min="0"
+                :max="100"
+                :controls="false"
+                placeholder="费率"
+                aria-label="平台服务费率（百分比）"
+                @update:model-value="form.platformFeeRate = $event ?? undefined"
+              >
+                <template #suffix>%</template>
+              </el-input-number>
+            </label>
+          </div>
+
+          <div class="pricing-grid">
+            <label class="form-field">
+              <span class="form-label">
+                <span>运费</span>
+                <small>每单扣除</small>
+              </span>
+              <el-input-number
+                :model-value="form.shippingFee"
+                :min="0"
+                :controls="false"
+                placeholder="0"
+                aria-label="运费"
+                @update:model-value="form.shippingFee = $event ?? undefined"
+              >
+                <template #prefix>¥</template>
+                <template #suffix>/单</template>
+              </el-input-number>
+            </label>
+
+            <div class="form-field">
+              <span class="form-label">
+                <span>预警阈值</span>
+                <small>≤此值预警</small>
+              </span>
+              <el-input-number
+                :model-value="form.warningThreshold"
+                :min="0"
+                :precision="0"
+                class="threshold-stepper"
+                aria-label="预警阈值"
+                @update:model-value="form.warningThreshold = $event ?? undefined"
+              />
             </div>
           </div>
         </div>
+      </section>
 
-        <div class="threshold-row">
-          <div class="threshold-copy">
-            <span class="threshold-title">预警阈值</span>
-            <small>可制件数 ≤ 此值时预警</small>
-          </div>
-          <el-input-number
-            :model-value="form.warningThreshold"
-            :min="0"
-            :precision="0"
-            class="compact-stepper"
-            aria-label="预警阈值"
-            @update:model-value="form.warningThreshold = $event ?? undefined"
-          />
+      <section class="profit-summary" aria-label="预估净收入" aria-live="polite">
+        <div class="profit-summary-head">
+          <span>自动核算</span>
+          <small v-if="profitMargin !== undefined">单件利润率 {{ profitMargin }}%</small>
+          <small v-else>单件净利预估</small>
         </div>
-      </div>
-
-      <div
-        class="profit-bar"
-        :class="{
-          'is-positive': estimatedProfit !== undefined && estimatedProfit > 0,
-          'is-loss': estimatedProfit !== undefined && estimatedProfit < 0,
-        }"
-        aria-live="polite"
-      >
-        <span class="profit-label">预估单件净利</span>
-        <span v-if="estimatedProfit !== undefined" class="profit-value">
-          <strong>{{ formatMoney(estimatedProfit) }}</strong>
-          <small v-if="profitMargin !== undefined">利润率 {{ profitMargin }}%</small>
-        </span>
-        <small v-else class="profit-hint">{{ profitPlaceholderText }}</small>
-      </div>
-      <div v-if="estimatedIncome?.printIncome" class="profit-breakdown">
-        <span>订单 {{ formatMoney(estimatedIncome.orderIncome / 100) }}</span>
-        <span>耗材 {{ formatMoney(estimatedIncome.printIncome / 100) }}</span>
-      </div>
+        <div
+          class="profit-total"
+          :class="{
+            'is-positive': estimatedProfit !== undefined && estimatedProfit > 0,
+            'is-loss': estimatedProfit !== undefined && estimatedProfit < 0,
+          }"
+        >
+          <span class="profit-label">净收入</span>
+          <strong v-if="estimatedProfit !== undefined">{{ formatMoney(estimatedProfit) }}</strong>
+          <small v-else class="profit-hint">{{ profitPlaceholderText }}</small>
+        </div>
+        <div v-if="estimatedIncome?.printIncome" class="profit-breakdown">
+          <span class="profit-breakdown-item" :class="{ 'is-loss': estimatedIncome.orderIncome < 0 }">
+            <em>订单</em>
+            <b>{{ formatMoney(estimatedIncome.orderIncome / 100) }}</b>
+          </span>
+          <i class="profit-breakdown-sep" aria-hidden="true"></i>
+          <span class="profit-breakdown-item" :class="{ 'is-loss': estimatedIncome.printIncome < 0 }">
+            <em>耗材</em>
+            <b>{{ formatMoney(estimatedIncome.printIncome / 100) }}</b>
+          </span>
+        </div>
+      </section>
 
       <div class="recipe-block">
         <div class="recipe-head">
@@ -137,12 +131,13 @@
             配方
             <button
               v-if="form.recipe.length"
-              class="recipe-count"
+              class="pill-button recipe-count"
               type="button"
               :aria-label="'编辑配方备料，当前 ' + form.recipe.length + ' 种'"
               @click="openPicker"
             >
-              {{ form.recipe.length }} 种<el-icon><EditPen /></el-icon>
+              <el-icon><EditPen /></el-icon>
+              <span>{{ form.recipe.length }} 种</span>
             </button>
           </strong>
           <span v-if="form.recipe.length" class="recipe-total" :class="{ 'is-invalid': unitCost === undefined }">
@@ -222,7 +217,7 @@
     </div>
   </van-popup>
 
-  <van-popup v-model:show="picker.show" position="bottom" round teleport="body" :z-index="2100">
+  <van-popup v-model:show="picker.show" position="bottom" round teleport="body">
     <div class="popup-body picker-body">
       <div class="popup-head picker-head MB12">
         <h3>选择备料</h3>
@@ -305,41 +300,12 @@ const popupShow = computed({
 });
 
 const picker = ref({ show: false, search: "", selected: [] as string[] });
-const lastShippingFee = ref(0);
 
 watch(() => props.show, (show) => {
-  if (show) {
-    lastShippingFee.value = props.form.freeShipping && props.form.shippingFee && props.form.shippingFee > 0
-      ? props.form.shippingFee
-      : 0;
-  } else {
-    picker.value.show = false;
-  }
+  if (!show) picker.value.show = false;
 }, { immediate: true });
 
 const materialsById = computed(() => new Map(props.materials.map((item) => [item.id, item])));
-
-function enableShipping() {
-  props.form.freeShipping = true;
-  if ((!props.form.shippingFee || props.form.shippingFee === 0) && lastShippingFee.value > 0) {
-    props.form.shippingFee = lastShippingFee.value;
-  }
-}
-
-function disableShipping() {
-  if (props.form.shippingFee && props.form.shippingFee > 0) {
-    lastShippingFee.value = props.form.shippingFee;
-  }
-  props.form.freeShipping = false;
-  props.form.shippingFee = 0;
-}
-
-function onShippingFeeChange(value: number | null | undefined) {
-  if (!props.form.freeShipping) return;
-  const next = value ?? undefined;
-  props.form.shippingFee = next;
-  if (next !== undefined && next >= 0) lastShippingFee.value = next;
-}
 
 const pickerMaterials = computed(() => {
   const query = picker.value.search.trim().toLowerCase();
@@ -438,10 +404,10 @@ const platformFee = computed(() => {
 });
 
 const estimatedIncome = computed(() => {
-  const { defaultValue, freeShipping, shippingFee, platformFeeRate } = props.form;
+  const { defaultValue, shippingFee, platformFeeRate } = props.form;
   if (!isValidAmount(defaultValue) || unitCost.value === undefined) return undefined;
-  const effectiveShipping = freeShipping ? (isValidAmount(shippingFee) ? shippingFee : undefined) : 0;
-  if (effectiveShipping === undefined) return undefined;
+  const effectiveShipping = shippingFee ?? 0;
+  if (!isValidAmount(effectiveShipping)) return undefined;
   return orderIncomeBreakdownCents({
     value: defaultValue,
     cost: unitCost.value,
@@ -469,13 +435,13 @@ const profitPlaceholderText = computed(() => {
 });
 
 const canSubmit = computed(() => {
-  const { name, defaultValue, warningThreshold, freeShipping, shippingFee, platformFeeRate } = props.form;
+  const { name, defaultValue, warningThreshold, shippingFee, platformFeeRate } = props.form;
   return Boolean(name.trim()
     && unitCost.value !== undefined
     && isValidAmount(defaultValue)
     && isValidPlatformFeeRate(platformFeeRate)
     && isValidWarningThreshold(warningThreshold)
-    && (!freeShipping || isValidAmount(shippingFee)));
+    && isValidAmount(shippingFee ?? 0));
 });
 </script>
 
@@ -499,10 +465,44 @@ const canSubmit = computed(() => {
   font-weight: 600;
 }
 
+.editor-section {
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--surface-soft);
+
+  .form-stack {
+    gap: 13px;
+  }
+
+  .form-label {
+    margin-bottom: 6px;
+  }
+
+  :deep(.el-input__wrapper) {
+    min-height: 42px;
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--divider) inset;
+  }
+
+  :deep(.el-input__wrapper:hover) {
+    box-shadow: 0 0 0 1px var(--accent-border) inset;
+  }
+
+  :deep(.el-input__wrapper.is-focus) {
+    background: var(--surface);
+    box-shadow: 0 0 0 1.5px var(--accent) inset, 0 0 0 3px var(--accent-ring);
+  }
+
+  :deep(.el-input-number) {
+    height: 42px;
+    line-height: 42px;
+  }
+}
+
 .pricing-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 12px;
+  gap: 10px;
 }
 
 .pricing-grid :deep(.el-input-number.is-without-controls .el-input__wrapper) {
@@ -514,136 +514,46 @@ const canSubmit = computed(() => {
   white-space: nowrap;
 }
 
-.shipping-field {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 46px;
-  padding-right: 5px;
-  border-radius: 12px;
-  background: var(--field-bg);
-  box-shadow: 0 0 0 1px transparent inset;
-  transition: box-shadow 0.15s ease, background-color 0.15s ease;
-
-  &:hover {
-    box-shadow: 0 0 0 1px var(--divider) inset;
-  }
-
-  &:has(.el-input__wrapper.is-focus) {
-    background: var(--surface);
-    box-shadow: 0 0 0 1.5px var(--accent) inset, 0 0 0 4px var(--accent-ring);
-  }
-
-  .el-input-number {
-    flex: 1;
-    min-width: 0;
-  }
-
-  :deep(.el-input__wrapper),
-  :deep(.el-input__wrapper:hover),
-  :deep(.el-input__wrapper.is-focus),
-  :deep(.el-input.is-disabled .el-input__wrapper) {
-    background: transparent;
-    box-shadow: none;
-  }
-
-  :deep(.el-input.is-disabled .el-input__inner) {
-    color: var(--text-subtle);
-    cursor: default;
-  }
+.editor-section .threshold-stepper :deep(.el-input__wrapper) {
+  padding: 0 38px;
 }
 
-.shipping-segment {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  flex-shrink: 0;
-  width: 92px;
-  height: 36px;
-  padding: 3px;
-  border-radius: 10px;
-  background: rgba(20, 40, 60, 0.06);
-
-  button {
-    position: relative;
-    z-index: 1;
-    border: 0;
-    background: transparent;
-    color: var(--text-muted);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    touch-action: manipulation;
-    transition: color 0.2s ease;
-
-    &.active {
-      color: var(--accent-strong);
-    }
-  }
+.threshold-stepper :deep(.el-input__inner) {
+  font-size: 15px;
 }
 
-.shipping-thumb {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  width: calc(50% - 3px);
+.threshold-stepper :deep(.el-input-number__decrease),
+.threshold-stepper :deep(.el-input-number__increase) {
+  top: 5px;
+  bottom: 5px;
+  width: 30px;
   border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 1px 3px rgba(20, 40, 60, 0.12);
-  transition: transform 0.22s cubic-bezier(0.3, 0.7, 0.4, 1);
-
-  .is-off & {
-    transform: translateX(100%);
-  }
-}
-
-.threshold-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 2px 0;
-}
-
-.threshold-copy {
-  min-width: 0;
-}
-
-.threshold-title {
-  display: block;
-  color: var(--text-main);
+  background: var(--surface-muted);
+  color: var(--accent-strong);
   font-size: 13px;
-  font-weight: 600;
+  box-shadow: none;
 }
 
-.threshold-copy small {
-  display: block;
-  margin-top: 2px;
-  color: var(--text-muted);
-  font-size: 12px;
+.threshold-stepper :deep(.el-input-number__decrease) {
+  left: 5px;
 }
 
-.popup-body .threshold-row .compact-stepper,
+.threshold-stepper :deep(.el-input-number__increase) {
+  right: 5px;
+}
+
+.threshold-stepper :deep(.el-input-number__decrease.is-disabled),
+.threshold-stepper :deep(.el-input-number__increase.is-disabled) {
+  background: transparent;
+  color: var(--text-subtle);
+  opacity: 0.5;
+}
+
 .popup-body .recipe-row .recipe-quantity {
   flex: 0 0 108px;
   width: 108px;
   height: 36px;
   line-height: 36px;
-}
-
-.threshold-row :deep(.compact-stepper .el-input__wrapper) {
-  min-height: 36px;
-  padding: 0 34px;
-  border-radius: 10px;
-  background: var(--field-bg);
-  box-shadow: none;
-}
-
-.threshold-row :deep(.compact-stepper .el-input__wrapper.is-focus) {
-  background: var(--surface);
-  box-shadow: 0 0 0 1.5px var(--accent) inset, 0 0 0 3px var(--accent-ring);
 }
 
 .recipe-row :deep(.recipe-quantity .el-input__wrapper) {
@@ -658,13 +568,10 @@ const canSubmit = computed(() => {
   box-shadow: 0 0 0 1.5px var(--accent) inset, 0 0 0 3px var(--accent-ring);
 }
 
-.threshold-row :deep(.compact-stepper .el-input__inner),
 .recipe-row :deep(.recipe-quantity .el-input__inner) {
   font-size: 15px;
 }
 
-.threshold-row :deep(.el-input-number__decrease),
-.threshold-row :deep(.el-input-number__increase),
 .recipe-row :deep(.el-input-number__decrease),
 .recipe-row :deep(.el-input-number__increase) {
   top: 3px;
@@ -678,15 +585,11 @@ const canSubmit = computed(() => {
   transition: background-color 0.15s ease;
 }
 
-.threshold-row :deep(.el-input-number__decrease:not(.is-disabled):active),
-.threshold-row :deep(.el-input-number__increase:not(.is-disabled):active),
 .recipe-row :deep(.el-input-number__decrease:not(.is-disabled):active),
 .recipe-row :deep(.el-input-number__increase:not(.is-disabled):active) {
   background: var(--surface-soft);
 }
 
-.threshold-row :deep(.el-input-number__decrease.is-disabled),
-.threshold-row :deep(.el-input-number__increase.is-disabled),
 .recipe-row :deep(.el-input-number__decrease.is-disabled),
 .recipe-row :deep(.el-input-number__increase.is-disabled) {
   background: transparent;
@@ -694,67 +597,108 @@ const canSubmit = computed(() => {
   opacity: 0.5;
 }
 
-.threshold-row :deep(.el-input-number__decrease),
 .recipe-row :deep(.el-input-number__decrease) {
   left: 3px;
 }
 
-.threshold-row :deep(.el-input-number__increase),
 .recipe-row :deep(.el-input-number__increase) {
   right: 3px;
 }
 
-.profit-bar {
+.profit-summary {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--header-icon-bg);
+}
+
+.profit-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+
+  span {
+    color: var(--accent-strong);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  small {
+    color: var(--text-muted);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.profit-total {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--divider);
+
+  strong {
+    color: var(--text-strong);
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &.is-positive strong {
+    color: #1f7f54;
+  }
+
+  &.is-loss strong {
+    color: var(--danger-text);
+  }
 }
 
 .profit-label {
-  color: var(--text-muted);
-  font-size: 13px;
-  font-weight: 500;
+  color: var(--text-strong);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .profit-breakdown {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 10px;
   margin-top: 6px;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
 }
 
-.profit-value {
+.profit-breakdown-item {
   display: inline-flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
 
-  strong {
-    color: var(--text-strong);
-    font-size: 17px;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-  }
-
-  small {
+  em {
     color: var(--text-muted);
-    font-size: 12px;
+    font-style: normal;
+    font-weight: 500;
+  }
+
+  b {
+    color: var(--text-main);
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
+  }
+
+  &.is-loss b {
+    color: var(--danger-text);
   }
 }
 
-.profit-bar.is-positive .profit-value strong {
-  color: #1f7f54;
-}
-
-.profit-bar.is-loss .profit-value strong {
-  color: var(--danger-text);
+.profit-breakdown-sep {
+  width: 1px;
+  height: 10px;
+  background: var(--accent-border);
 }
 
 .profit-hint {
@@ -763,8 +707,8 @@ const canSubmit = computed(() => {
 }
 
 .recipe-block {
-  margin-top: 22px;
-  padding-top: 18px;
+  margin-top: 16px;
+  padding-top: 14px;
   border-top: 1px solid var(--divider);
 }
 
@@ -773,40 +717,31 @@ const canSubmit = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .recipe-title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   color: var(--text-strong);
   font-size: 15px;
 }
 
 .recipe-count {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 24px;
-  padding: 0 8px 0 9px;
-  border: 1px solid var(--accent-border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--accent-strong);
-  font: inherit;
+  padding: 5px 10px;
   font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.15s ease, transform 0.15s ease;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  transition: transform 0.15s ease, filter 0.15s ease;
 
   .el-icon {
     font-size: 12px;
   }
 
   &:active {
-    background: var(--surface-soft);
     transform: scale(0.96);
+    filter: brightness(0.96);
   }
 }
 
@@ -841,13 +776,13 @@ const canSubmit = computed(() => {
 }
 
 .recipe-insights {
-  margin-bottom: 12px;
-  padding: 10px 12px;
+  margin-bottom: 10px;
+  padding: 9px 11px;
   border-radius: 12px;
   background: var(--surface-soft);
   color: var(--text-muted);
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
 .insight-limit {
