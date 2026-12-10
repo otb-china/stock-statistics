@@ -87,7 +87,7 @@
         <span class="settings-row-icon"><el-icon><Delete /></el-icon></span>
         <span class="settings-row-text">
           <strong>重置数据</strong>
-          <em>清空业务数据并恢复默认耗材配置</em>
+          <em>清空业务数据和打印耗材配置</em>
         </span>
         <el-icon class="settings-row-arrow"><ArrowRight /></el-icon>
       </button>

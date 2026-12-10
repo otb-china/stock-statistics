@@ -5,11 +5,11 @@ import { toastSuccess } from "@/utils/toast";
 import {
   applyPrintMaterialUnitPrices,
   assertValidBackupData,
-  defaultPrintFilaments,
   DEFAULT_PRINT_PRICE_MULTIPLIER,
   normalizeMaterials,
   normalizeOrders,
   normalizeProducts,
+  removeUnusedPresetFilaments,
   resolveBackupData,
 } from "@/utils/stockData";
 import type { BackupData, StockBackup, StockData } from "@/types/stock";
@@ -71,18 +71,20 @@ export function useBackupActions(
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("备份格式有误");
       const resolved = resolveBackupData(parsed);
       assertValidBackupData(resolved);
+      const materials = normalizeMaterials(resolved.materials);
+      const printFilaments = removeUnusedPresetFilaments(resolved.printFilaments, materials);
       importInfo.value = {
         fileName,
         createdAt: typeof parsed.createdAt === "string" && Number.isFinite(Date.parse(parsed.createdAt))
           ? parsed.createdAt : "",
         data: {
           materials: applyPrintMaterialUnitPrices(
-            normalizeMaterials(resolved.materials), resolved.printFilaments, resolved.printPriceMultiplier,
+            materials, printFilaments, resolved.printPriceMultiplier,
           ),
           products: normalizeProducts(resolved.products),
           orders: normalizeOrders(resolved.orders),
           movements: resolved.movements,
-          printFilaments: resolved.printFilaments,
+          printFilaments,
           printPriceMultiplier: resolved.printPriceMultiplier,
         },
         error: "",
@@ -107,7 +109,7 @@ export function useBackupActions(
       confirmButtonText: "确认清空",
       className: "danger-dialog",
     }).then(() => replace({
-      materials: [], products: [], orders: [], movements: [], printFilaments: defaultPrintFilaments(),
+      materials: [], products: [], orders: [], movements: [], printFilaments: [],
       printPriceMultiplier: DEFAULT_PRINT_PRICE_MULTIPLIER,
     }, "数据已清空，可在设置中恢复"))
       .catch(() => {});

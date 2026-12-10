@@ -394,6 +394,7 @@ import StockHistoryPopup from "@/components/StockHistoryPopup.vue";
 import { useStockRecords } from "@/composables/useStockRecords";
 import { storageKeys } from "@/utils/toolStorage";
 import { LStorage, reportSaveError } from "@/utils/localStorage.ts";
+import { toastSuccess } from "@/utils/toast";
 import { formatMoney, orderIncomeBreakdownCents, recipePrintProfit, summarizeOrders } from "@/utils/stockData";
 import ImportDataPopup from "@/components/ImportDataPopup.vue";
 import MaterialEditorPopup from "@/components/MaterialEditorPopup.vue";
@@ -461,7 +462,7 @@ function openPrintFilamentConfig() {
 
 async function savePrintFilaments(filaments: PrintFilament[], multiplier: number) {
   if (await stock.commit({ printFilaments: filaments, printPriceMultiplier: multiplier })) {
-    printFilamentConfigShow.value = false;
+    toastSuccess("打印耗材配置已保存");
   }
 }
 

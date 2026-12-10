@@ -2,7 +2,10 @@ import { ref } from "vue";
 import { toastError } from "@/utils/toast";
 import { readStoredValue, StorageConflictError, storageKeys, writeStoredValues } from "@/utils/toolStorage";
 import { LStorage } from "@/utils/localStorage";
-import { applyPrintMaterialUnitPrices, createId, defaultPrintFilaments, DEFAULT_PRINT_PRICE_MULTIPLIER, normalizeMaterials, normalizeOrders, normalizeProducts } from "@/utils/stockData";
+import {
+  applyPrintMaterialUnitPrices, createId, DEFAULT_PRINT_PRICE_MULTIPLIER, normalizeMaterials,
+  normalizeOrders, normalizeProducts, removeUnusedPresetFilaments,
+} from "@/utils/stockData";
 import type { Order, StockBackup, StockData, StockMovement, StockMovementReason } from "@/types/stock";
 
 interface StoredRecords {
@@ -19,7 +22,7 @@ interface MovementContext {
 const storageKey = storageKeys.records;
 
 function withDefaultCosts<T extends StockData>(data: T): T {
-  const printFilaments = data.printFilaments ?? defaultPrintFilaments();
+  const printFilaments = removeUnusedPresetFilaments(data.printFilaments ?? [], data.materials);
   const printPriceMultiplier = data.printPriceMultiplier ?? DEFAULT_PRINT_PRICE_MULTIPLIER;
   return {
     ...data,
@@ -45,7 +48,7 @@ export function useStockRecords() {
       products: normalizeProducts(LStorage.productData.getter()),
       orders: normalizeOrders(LStorage.orderData.getter()),
       movements: [],
-      printFilaments: defaultPrintFilaments(),
+      printFilaments: [],
       printPriceMultiplier: DEFAULT_PRINT_PRICE_MULTIPLIER,
     },
   });

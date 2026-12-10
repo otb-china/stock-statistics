@@ -21,7 +21,7 @@ import { setupPopupScrollShadow } from "@/utils/popupScrollShadow"
 const app = createApp(App)
 const pinia = createPinia()
 
-app.use(pinia).use(router).use(ElementPlus).use(Vant)
+app.use(pinia).use(router).use(ElementPlus, { zIndex: 3000 }).use(Vant)
 
 void initializeStorage().then(() => {
   app.mount('#app')
@@ -37,7 +37,7 @@ setupPopupSwipeClose()
 setupPopupScrollShadow()
 
 const STEPPER_SELECTOR = ".el-input-number__increase, .el-input-number__decrease"
-const FIELD_SELECTOR = ".el-input, .el-input-number, .van-field"
+const FIELD_SELECTOR = ".el-input, .el-input-number, .el-select, .van-field"
 const NON_TEXT_INPUT_TYPES = ["button", "checkbox", "radio", "submit", "reset", "file", "range"]
 
 function isTextInput(element: Element | null): element is HTMLInputElement | HTMLTextAreaElement {

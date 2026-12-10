@@ -92,14 +92,17 @@ export function isValidAmount(value: unknown): value is number {
   return typeof value === "number" && value >= 0 && Number.isSafeInteger(moneyCents(value));
 }
 
-export function defaultPrintFilaments(): PrintFilament[] {
-  return [
-    { id: "petg", name: "PETG", costPerKg: 38 },
-    { id: "pla", name: "PLA", costPerKg: 53 },
-  ];
-}
+export const DEFAULT_PRINT_PRICE_MULTIPLIER = 3;
 
-export const DEFAULT_PRINT_PRICE_MULTIPLIER = 2.5;
+export function removeUnusedPresetFilaments(filaments: PrintFilament[], materials: Material[]) {
+  const usedFilamentIds = new Set(materials.map((material) => material.printing?.filamentId));
+  return filaments.filter(({ id, name, costPerKg, pricePerGram }) => {
+    if (usedFilamentIds.has(id) || pricePerGram !== undefined) return true;
+    const isPetgPreset = id === "petg" && name === "PETG" && costPerKg === 38;
+    const isPlaPreset = id === "pla" && name === "PLA" && costPerKg === 53;
+    return !isPetgPreset && !isPlaPreset;
+  });
+}
 
 export function isValidPrintPriceMultiplier(value: unknown): value is number {
   return isValidAmount(value) && value > 0;
@@ -300,7 +303,7 @@ export function resolveBackupData(parsedData: BackupData): ResolvedBackupData {
   if (!Array.isArray(movements) || !movements.every(isStockMovement)) {
     throw new Error("库存流水格式有误");
   }
-  const printFilaments: unknown = parsedData.printFilaments === undefined ? defaultPrintFilaments() : parsedData.printFilaments;
+  const printFilaments: unknown = parsedData.printFilaments === undefined ? [] : parsedData.printFilaments;
   if (!Array.isArray(printFilaments) || !printFilaments.every(isPrintFilament)
     || new Set(printFilaments.map((item) => item.id)).size !== printFilaments.length
     || new Set(printFilaments.map((item) => item.name.trim().toLowerCase())).size !== printFilaments.length) {
