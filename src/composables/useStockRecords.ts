@@ -2,7 +2,7 @@ import { ref } from "vue";
 import { toastError } from "@/utils/toast";
 import { readStoredValue, StorageConflictError, storageKeys, writeStoredValues } from "@/utils/toolStorage";
 import { LStorage } from "@/utils/localStorage";
-import { createId, normalizeMaterials, normalizeOrders, normalizeProducts } from "@/utils/stockData";
+import { applyPrintMaterialUnitPrices, createId, defaultPrintFilaments, DEFAULT_PRINT_PRICE_MULTIPLIER, normalizeMaterials, normalizeOrders, normalizeProducts } from "@/utils/stockData";
 import type { Order, StockBackup, StockData, StockMovement, StockMovementReason } from "@/types/stock";
 
 interface StoredRecords {
@@ -19,8 +19,13 @@ interface MovementContext {
 const storageKey = storageKeys.records;
 
 function withDefaultCosts<T extends StockData>(data: T): T {
+  const printFilaments = data.printFilaments ?? defaultPrintFilaments();
+  const printPriceMultiplier = data.printPriceMultiplier ?? DEFAULT_PRINT_PRICE_MULTIPLIER;
   return {
     ...data,
+    printFilaments,
+    printPriceMultiplier,
+    materials: applyPrintMaterialUnitPrices(data.materials, printFilaments, printPriceMultiplier),
     products: data.products.map(({ defaultCost: _legacyCost, ...product }) => product),
     orders: data.orders.map((order) => order.cost == null ? { ...order, cost: 0 } : order),
   };
@@ -40,6 +45,8 @@ export function useStockRecords() {
       products: normalizeProducts(LStorage.productData.getter()),
       orders: normalizeOrders(LStorage.orderData.getter()),
       movements: [],
+      printFilaments: defaultPrintFilaments(),
+      printPriceMultiplier: DEFAULT_PRINT_PRICE_MULTIPLIER,
     },
   });
 
@@ -65,6 +72,14 @@ export function useStockRecords() {
   function commit(changes: Partial<StockData>, context?: MovementContext) {
     const current = records.value.data;
     const data = { ...current, ...changes };
+    if (changes.materials || changes.printFilaments || changes.printPriceMultiplier !== undefined) {
+      try {
+        data.materials = applyPrintMaterialUnitPrices(data.materials, data.printFilaments, data.printPriceMultiplier);
+      } catch {
+        toastError("请检查打印备料的耗材配置和用料");
+        return Promise.resolve(false);
+      }
+    }
     if (changes.materials && context) {
       const before = new Map(current.materials.map((item) => [item.id, item]));
       const after = new Map(data.materials.map((item) => [item.id, item]));

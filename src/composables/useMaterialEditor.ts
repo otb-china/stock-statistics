@@ -2,10 +2,16 @@ import { computed, ref, type Ref } from "vue";
 import { showConfirmDialog } from "vant";
 import { toastSuccess, toastError } from "@/utils/toast";
 import type { useStockRecords } from "./useStockRecords";
-import { createEmptyMaterialForm, createId, isValidAmount } from "@/utils/stockData.ts";
-import type { EditorType, Material, MaterialProductLink, Product } from "@/types/stock";
+import { createEmptyMaterialForm, createId, isValidAmount, printMaterialAmounts } from "@/utils/stockData.ts";
+import type { EditorType, Material, MaterialProductLink, PrintFilament, Product } from "@/types/stock";
 
-export function useMaterialEditor(materials: Ref<Material[]>, products: Ref<Product[]>, commit: ReturnType<typeof useStockRecords>["commit"]) {
+export function useMaterialEditor(
+  materials: Ref<Material[]>,
+  products: Ref<Product[]>,
+  printFilaments: Ref<PrintFilament[]>,
+  printPriceMultiplier: Ref<number>,
+  commit: ReturnType<typeof useStockRecords>["commit"],
+) {
   const materialEditor = ref({
     show: false,
     type: "add" as EditorType,
@@ -43,7 +49,7 @@ export function useMaterialEditor(materials: Ref<Material[]>, products: Ref<Prod
   function openMaterialEditor(item?: Material) {
     materialEditor.value.type = item ? "edit" : "add";
     materialEditor.value.form = item
-      ? { ...item, unitCost: item.unitCost ?? 0 }
+      ? { ...item, unitCost: item.unitCost ?? 0, printing: item.printing && { ...item.printing } }
       : createEmptyMaterialForm();
     materialEditor.value.productLinks = [];
     materialEditor.value.show = true;
@@ -71,23 +77,32 @@ export function useMaterialEditor(materials: Ref<Material[]>, products: Ref<Prod
     }
 
     const form = materialEditor.value.form;
-    const untracked = form.untracked === true;
-    const num = untracked ? materials.value.find((item) => item.id === form.id)?.num ?? 0 : Number(form.num ?? 0);
+    const { printing } = form;
+    const amounts = printMaterialAmounts(printing, printFilaments.value, printPriceMultiplier.value);
+    if (printing && !amounts) {
+      toastError("请选择打印耗材并填写有效用料");
+      return;
+    }
+    const untracked = Boolean(printing) || form.untracked === true;
+    const num = untracked
+      ? materials.value.find((item) => item.id === form.id)?.num ?? 0
+      : Number(form.num ?? 0);
     if (!Number.isFinite(num) || num < 0) {
       toastError("请输入有效库存");
       return;
     }
-    const { unitCost } = form;
+    const unitCost = amounts?.price ?? form.unitCost;
     if (!isValidAmount(unitCost)) {
-      toastError("请输入有效的单位成本");
+      toastError("请输入有效的单件成本");
       return;
     }
     const isNew = materialEditor.value.type === "add";
     if (!isNew && !materials.value.some((item) => item.id === form.id)) return;
     const materialId = isNew ? createId("material") : form.id;
+    const material = { id: materialId, name, num, unitCost, untracked, printing };
     const nextMaterials = isNew
-      ? [...materials.value, { id: materialId, name, num, unitCost, untracked }]
-      : materials.value.map((item) => item.id === form.id ? { ...item, name, num, unitCost, untracked } : item);
+      ? [...materials.value, material]
+      : materials.value.map((item) => item.id === form.id ? { ...item, ...material } : item);
 
     const quantities = new Map<string, number>();
     for (const { productId, quantity } of isNew ? materialEditor.value.productLinks : []) {

@@ -126,6 +126,10 @@
         </span>
         <small v-else class="profit-hint">{{ profitPlaceholderText }}</small>
       </div>
+      <div v-if="estimatedIncome?.printIncome" class="profit-breakdown">
+        <span>订单 {{ formatMoney(estimatedIncome.orderIncome / 100) }}</span>
+        <span>耗材 {{ formatMoney(estimatedIncome.printIncome / 100) }}</span>
+      </div>
 
       <div class="recipe-block">
         <div class="recipe-head">
@@ -184,7 +188,7 @@
                 <small>
                   <span :class="{ 'is-stock-empty': isOutOfStock(item.materialId) }">{{ materialStock(item.materialId) }}</span>
                   <template v-if="itemSubtotal(item)"> · 小计 {{ itemSubtotal(item) }}</template>
-                  <template v-else> · 每件用量</template>
+                  <template v-else> · {{ materialsById.get(item.materialId)?.printing ? "每件用量（份）" : "每件用量" }}</template>
                 </small>
               </span>
               <el-input-number
@@ -271,7 +275,7 @@ import {
   isValidAmount,
   isValidPlatformFeeRate,
   isValidWarningThreshold,
-  orderNetIncomeCents,
+  orderIncomeBreakdownCents,
   platformFeeCents,
   recipeUnitCost,
 } from "@/utils/stockData";
@@ -285,6 +289,7 @@ const props = defineProps<{
   limitingMaterials: string;
   sharedMaterials: string;
   materials: Material[];
+  printProfitForRecipe: (recipe: ProductRecipe[]) => number | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -369,6 +374,7 @@ function materialName(id: string) {
 
 function materialStock(id: string) {
   const material = materialsById.value.get(id);
+  if (material?.printing) return `${material.printing.grams} g/份`;
   return material?.untracked ? "不记库存" : `库存 ${material?.num ?? 0}`;
 }
 
@@ -392,7 +398,7 @@ function itemSubtotal(item: ProductRecipe) {
 function pickerMaterialMeta(material: Material) {
   const parts: string[] = [];
   if (material.unitCost !== undefined) parts.push(formatMoney(material.unitCost));
-  parts.push(material.untracked ? "不记库存" : `库存 ${material.num}`);
+  parts.push(materialStock(material.id));
   return parts.join(" · ");
 }
 
@@ -431,19 +437,20 @@ const platformFee = computed(() => {
   return cents === undefined ? undefined : cents / 100;
 });
 
-const estimatedProfit = computed(() => {
+const estimatedIncome = computed(() => {
   const { defaultValue, freeShipping, shippingFee, platformFeeRate } = props.form;
   if (!isValidAmount(defaultValue) || unitCost.value === undefined) return undefined;
   const effectiveShipping = freeShipping ? (isValidAmount(shippingFee) ? shippingFee : undefined) : 0;
   if (effectiveShipping === undefined) return undefined;
-  const cents = orderNetIncomeCents({
+  return orderIncomeBreakdownCents({
     value: defaultValue,
     cost: unitCost.value,
     shippingFee: effectiveShipping,
     platformFeeRate,
+    printProfitPerUnit: props.printProfitForRecipe(props.form.recipe),
   });
-  return cents === undefined ? undefined : cents / 100;
 });
+const estimatedProfit = computed(() => estimatedIncome.value ? estimatedIncome.value.netIncome / 100 : undefined);
 
 const profitMargin = computed(() => {
   const price = props.form.defaultValue;
@@ -711,6 +718,16 @@ const canSubmit = computed(() => {
   color: var(--text-muted);
   font-size: 13px;
   font-weight: 500;
+}
+
+.profit-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .profit-value {

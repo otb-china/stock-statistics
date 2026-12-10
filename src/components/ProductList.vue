@@ -73,12 +73,13 @@ import { computed } from "vue";
 import { ArrowDown, Delete, RefreshLeft, VideoPause } from "@element-plus/icons-vue";
 import SwipeRow from "@/components/SwipeRow.vue";
 import { craftableStatus, DEFAULT_PLATFORM_FEE_RATE, formatMoney, orderNetIncomeCents, recipeUnitCost } from "@/utils/stockData";
-import type { Material, Product } from "@/types/stock";
+import type { Material, Product, ProductRecipe } from "@/types/stock";
 
 const props = defineProps<{
   products: Product[];
   materials: Material[];
   craftableCountForProduct: (product: Product) => number;
+  printProfitForRecipe: (recipe: ProductRecipe[]) => number | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -93,7 +94,10 @@ function productProfitInfo(product: Product) {
   if (cost === undefined) return undefined;
   const shippingFee = product.freeShipping === false ? undefined : product.shippingFee;
   const platformFeeRate = product.platformFeeRate ?? DEFAULT_PLATFORM_FEE_RATE;
-  const cents = orderNetIncomeCents({ value: product.defaultValue, cost, shippingFee, platformFeeRate });
+  const cents = orderNetIncomeCents({
+    value: product.defaultValue, cost, shippingFee, platformFeeRate,
+    printProfitPerUnit: props.printProfitForRecipe(product.recipe),
+  });
   if (cents === undefined) return undefined;
   const amount = cents / 100;
   if (cents > 0) {

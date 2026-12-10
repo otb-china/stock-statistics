@@ -93,9 +93,21 @@
           <span>平台服务费（{{ form.platformFeeRate }}%）</span>
           <strong>{{ platformFee === undefined ? '待计算' : formatMoney(platformFee) }}</strong>
         </div>
-        <div class="order-amount" aria-live="polite">
-          <span>净收入</span>
-          <strong>{{ netIncome === undefined ? '待计算' : formatMoney(netIncome) }}</strong>
+        <div class="order-income-summary" aria-live="polite">
+          <div class="order-amount order-income-total">
+            <span>净收入</span>
+            <strong>{{ income ? formatMoney(income.netIncome / 100) : '待计算' }}</strong>
+          </div>
+          <template v-if="income?.printIncome">
+            <div class="order-amount order-income-detail">
+              <span>订单</span>
+              <strong>{{ formatMoney(income.orderIncome / 100) }}</strong>
+            </div>
+            <div class="order-amount order-income-detail">
+              <span>耗材</span>
+              <strong>{{ formatMoney(income.printIncome / 100) }}</strong>
+            </div>
+          </template>
         </div>
       </div>
 
@@ -134,7 +146,7 @@
 import { computed } from "vue";
 import DatePicker from "@/components/Date.vue";
 import { Check, InfoFilled, Refresh, Tickets, WarningFilled } from "@element-plus/icons-vue";
-import { formatMoney, isValidAmount, orderNetIncomeCents, platformFeeCents } from "@/utils/stockData";
+import { formatMoney, isValidAmount, orderIncomeBreakdownCents, platformFeeCents } from "@/utils/stockData";
 import type { Order, OrderEditorType, Product } from "@/types/stock";
 
 const props = defineProps<{
@@ -179,11 +191,7 @@ const platformFee = computed(() => {
   return cents === undefined ? undefined : cents / 100;
 });
 
-const netIncome = computed(() => {
-  if (!hasValidCost.value) return undefined;
-  const cents = orderNetIncomeCents(props.form);
-  return cents === undefined ? undefined : cents / 100;
-});
+const income = computed(() => hasValidCost.value ? orderIncomeBreakdownCents(props.form) : undefined);
 </script>
 
 <style lang="scss" scoped>
@@ -281,6 +289,24 @@ const netIncome = computed(() => {
   color: var(--text-main);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
+}
+
+.order-income-summary {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-muted);
+}
+
+.order-income-total {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.order-income-detail {
+  color: var(--text-muted);
+  font-size: 13px;
 }
 
 .currency {

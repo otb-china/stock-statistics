@@ -6,7 +6,7 @@
           <span class="popup-icon"><el-icon><Setting /></el-icon></span>
           <div>
             <h3>设置</h3>
-            <p>界面主题与数据备份</p>
+            <p>界面主题、打印耗材与数据备份</p>
           </div>
         </div>
       </div>
@@ -31,6 +31,19 @@
             </span>
             <strong>{{ theme.name }}</strong>
             <em>{{ theme.caption }}</em>
+          </button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-list">
+          <button class="settings-row" type="button" @click="emit('configure-printing')">
+            <span class="settings-row-icon"><el-icon><Printer /></el-icon></span>
+            <span class="settings-row-text">
+              <strong>打印耗材配置</strong>
+              <em>设置每公斤成本和每克打印定价</em>
+            </span>
+            <el-icon class="settings-row-arrow"><ArrowRight /></el-icon>
           </button>
         </div>
       </div>
@@ -74,7 +87,7 @@
         <span class="settings-row-icon"><el-icon><Delete /></el-icon></span>
         <span class="settings-row-text">
           <strong>重置数据</strong>
-          <em>清空备料、货品、订单和库存流水</em>
+          <em>清空业务数据并恢复默认耗材配置</em>
         </span>
         <el-icon class="settings-row-arrow"><ArrowRight /></el-icon>
       </button>
@@ -84,7 +97,7 @@
 
 <script lang="ts" setup>
 import { computed } from "vue";
-import { ArrowRight, Check, Delete, Download, RefreshLeft, Setting, Upload } from "@element-plus/icons-vue";
+import { ArrowRight, Check, Delete, Download, Printer, RefreshLeft, Setting, Upload } from "@element-plus/icons-vue";
 import type { ThemeKey, ThemeOption } from "@/config/themes";
 
 const props = defineProps<{
@@ -99,6 +112,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   "update:show": [value: boolean];
   "set-theme": [theme: ThemeKey];
+  "configure-printing": [];
   export: [];
   "open-import": [];
   reset: [];

@@ -1,6 +1,6 @@
 import type { RSA } from "otb-toolkit/src/types";
 
-export type MaterialGroupKey = "danger" | "warning" | "safe" | "unlinked" | "untracked";
+export type MaterialGroupKey = "danger" | "warning" | "safe" | "printing" | "unlinked" | "untracked";
 export type EditorType = "add" | "edit";
 export type OrderEditorType = "add" | "upd";
 
@@ -10,6 +10,14 @@ export interface Material extends RSA {
   name: string;
   num: number;
   unitCost?: number;
+  printing?: { filamentId: string; grams: number };
+}
+
+export interface PrintFilament {
+  id: string;
+  name: string;
+  costPerKg: number;
+  pricePerGram?: number;
 }
 
 export interface ProductRecipe extends RSA {
@@ -44,6 +52,7 @@ export interface Order extends RSA {
   title: string;
   value: number;
   cost?: number;
+  printProfitPerUnit?: number;
   platformFeeRate?: number;
   shippingFee?: number;
   orderDate: string;
@@ -79,6 +88,8 @@ export interface StockData {
   products: Product[];
   orders: Order[];
   movements: StockMovement[];
+  printFilaments: PrintFilament[];
+  printPriceMultiplier: number;
 }
 
 export interface StockBackup extends StockData {
@@ -99,4 +110,6 @@ export interface ResolvedBackupData {
   products: RSA[];
   orders: RSA[];
   movements: StockMovement[];
+  printFilaments: PrintFilament[];
+  printPriceMultiplier: number;
 }

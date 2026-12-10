@@ -2,11 +2,12 @@ import { computed, ref, type ComputedRef, type Ref } from "vue";
 import dayjs from "dayjs";
 import { toastSuccess, toastError } from "@/utils/toast";
 import type { useStockRecords } from "./useStockRecords";
-import { createEmptyOrderForm, createId, DEFAULT_PLATFORM_FEE_RATE, isValidAmount, moneyCents, recipeQuantities, recipeUnitCost, requiredMaterialQuantity, summarizeOrders } from "@/utils/stockData.ts";
+import { createEmptyOrderForm, createId, DEFAULT_PLATFORM_FEE_RATE, isValidAmount, isValidPrintProfit, moneyCents, recipeQuantities, recipeUnitCost, requiredMaterialQuantity, summarizeOrders } from "@/utils/stockData.ts";
 import type { Material, Order, OrderEditorType, Product, ProductRecipe } from "@/types/stock";
 
 interface UseOrderActionsOptions {
   materials: Ref<Material[]>;
+  printProfitForRecipe: (recipe: ProductRecipe[]) => number | undefined;
   products: Ref<Product[]>;
   orders: Ref<Order[]>;
   commit: ReturnType<typeof useStockRecords>["commit"];
@@ -180,6 +181,7 @@ export function useOrderActions(options: UseOrderActionsOptions) {
     unitPrice.value = product.defaultValue || 0;
     unitCost.value = recipeUnitCost(product.recipe, options.materials.value);
     requiresManualCost.value = unitCost.value === undefined;
+    orderInfo.value.form.printProfitPerUnit = options.printProfitForRecipe(product.recipe);
     orderInfo.value.form.shippingFee = productShippingFee(product);
     orderInfo.value.form.platformFeeRate = product.platformFeeRate ?? DEFAULT_PLATFORM_FEE_RATE;
     updateOrderAmounts(orderInfo.value.form.quantity);
@@ -266,6 +268,10 @@ export function useOrderActions(options: UseOrderActionsOptions) {
     }
     if ((requiresManualCost.value || cost !== undefined) && !isValidAmount(cost)) {
       toastError("请输入有效的订单成本");
+      return;
+    }
+    if (form.printProfitPerUnit !== undefined && !isValidPrintProfit(form.printProfitPerUnit * form.quantity)) {
+      toastError("订单耗材利润金额无效");
       return;
     }
     const amounts = { value: moneyCents(value) / 100, cost: moneyCents(cost ?? 0) / 100 };

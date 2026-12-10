@@ -1,56 +1,152 @@
 <template>
   <van-popup v-model:show="popupShow" position="bottom" round destroy-on-close>
-    <div class="popup-body">
+    <div class="popup-body material-editor-popup">
       <div class="popup-head">
         <div class="popup-title">
-          <span class="popup-icon"><el-icon><Box /></el-icon></span>
+          <span class="popup-icon">
+            <el-icon><Printer v-if="form.printing" /><Box v-else /></el-icon>
+          </span>
           <div>
             <h3>{{ type === "add" ? "新增备料" : "编辑备料" }}</h3>
-            <p v-if="!form.untracked">{{ type === "add" ? "录入备料名称和当前库存。" : "修改库存会记录为盘点调整。" }}</p>
+            <p v-if="form.printing">归类为打印耗材 · 按用料克重核算成本</p>
+            <p v-else-if="form.untracked">不记库存 · 仅参与配方成本核算</p>
+            <p v-else>{{ type === "add" ? "录入备料名称和当前库存" : "修改库存会记录为盘点调整" }}</p>
           </div>
         </div>
+      </div>
+
+      <div
+        class="type-segment"
+        :class="{ 'is-printing': Boolean(form.printing) }"
+        role="radiogroup"
+        aria-label="备料类型"
+      >
+        <span class="type-thumb" aria-hidden="true" />
+        <button
+          type="button"
+          role="radio"
+          :aria-checked="!form.printing"
+          :class="{ active: !form.printing }"
+          @click="changeMaterialType(false)"
+        >
+          <el-icon><Box /></el-icon>
+          <span>普通备料</span>
+        </button>
+        <button
+          type="button"
+          role="radio"
+          :aria-checked="Boolean(form.printing)"
+          :class="{ active: Boolean(form.printing) }"
+          @click="changeMaterialType(true)"
+        >
+          <el-icon><Printer /></el-icon>
+          <span>打印备料</span>
+        </button>
       </div>
 
       <section class="editor-section">
         <div class="form-stack">
           <label class="form-field">
             <span class="form-label">备料名称</span>
-            <el-input v-model="form.name" placeholder="例如：珍珠、包装盒" maxlength="30" clearable />
+            <el-input v-model="form.name" :placeholder="form.printing ? '例如：打印外壳、挡水装置' : '例如：珍珠、包装盒'" maxlength="30" clearable />
           </label>
 
-          <label class="form-field">
-            <span class="form-label">单位成本</span>
-            <el-input-number
-              :model-value="form.unitCost"
-              :min="0"
-              :controls="false"
-              aria-label="单位成本"
-              @update:model-value="form.unitCost = $event ?? undefined"
-            >
-              <template #prefix>¥</template>
-            </el-input-number>
-          </label>
-
-          <div class="form-field">
-            <div class="form-label" :class="{ 'stock-label-collapsed': form.untracked }">
-              <span>
-                库存数量
-                <small v-if="!form.untracked && type === 'edit' && originalNum !== null && form.num !== originalNum">
-                  原库存 {{ originalNum }} → {{ form.num }}
-                </small>
-              </span>
-              <span class="untracked-toggle">
-                <small>不记库存</small>
-                <el-switch v-model="form.untracked" size="small" aria-label="不记库存" />
-              </span>
-            </div>
-            <template v-if="!form.untracked">
-              <el-input-number v-model="form.num" :min="0" :max="100000" aria-label="库存数量" />
-              <div class="quick-steps">
-                <button v-for="step in quickSteps" :key="step" type="button" @click="addStock(step)">+{{ step }}</button>
+          <template v-if="form.printing">
+            <div class="print-grid">
+              <div class="form-field">
+                <span class="form-label">
+                  <span>打印耗材</span>
+                  <button class="inline-action" type="button" @click="emit('configure-printing')">配置</button>
+                </span>
+                <el-select
+                  v-model="form.printing.filamentId"
+                  popper-class="filament-select-popper"
+                  :placeholder="printFilaments.length ? '选择耗材' : '请先配置'"
+                  aria-label="打印耗材"
+                >
+                  <el-option
+                    v-for="filament in printFilaments"
+                    :key="filament.id"
+                    :label="filament.name"
+                    :value="filament.id"
+                  >
+                    <span class="filament-option">
+                      <span>{{ filament.name }}</span>
+                      <small>{{ formatMoney(filament.costPerKg) }}/kg</small>
+                    </span>
+                  </el-option>
+                </el-select>
               </div>
-            </template>
-          </div>
+
+              <div class="form-field">
+                <span class="form-label">每份用料</span>
+                <el-input-number
+                  :model-value="form.printing.grams || undefined"
+                  :min="0"
+                  :controls="false"
+                  placeholder="输入克重"
+                  aria-label="每份用料（g）"
+                  @update:model-value="form.printing.grams = $event ?? 0"
+                >
+                  <template #suffix>g</template>
+                </el-input-number>
+              </div>
+            </div>
+
+            <div class="print-summary" :class="{ 'is-empty': !printAmounts }" aria-live="polite">
+              <div class="print-metric">
+                <span>单价成本</span>
+                <strong>{{ printAmounts ? formatMoney(printAmounts.cost) : "—" }}</strong>
+                <small v-if="selectedFilament">¥{{ formatUnitPrice(selectedFilament.costPerKg / 1000) }}/g</small>
+              </div>
+              <div class="print-metric is-price">
+                <span>单价定价</span>
+                <strong>{{ printAmounts ? formatMoney(printAmounts.price) : "—" }}</strong>
+                <small v-if="selectedFilamentPricePerGram !== undefined">¥{{ formatUnitPrice(selectedFilamentPricePerGram) }}/g</small>
+              </div>
+              <div v-if="printAmounts" class="print-metric is-profit">
+                <span>耗材利润</span>
+                <strong>{{ formatMoney(printAmounts.price - printAmounts.cost) }}</strong>
+                <small>每件定价减成本</small>
+              </div>
+            </div>
+          </template>
+          <template v-else>
+            <label class="form-field">
+              <span class="form-label">单件成本</span>
+              <el-input-number
+                :model-value="form.unitCost"
+                :min="0"
+                :controls="false"
+                placeholder="输入单件成本"
+                aria-label="单件成本"
+                @update:model-value="form.unitCost = $event ?? undefined"
+              >
+                <template #prefix>¥</template>
+              </el-input-number>
+            </label>
+
+            <div class="form-field">
+              <div class="form-label" :class="{ 'stock-label-collapsed': form.untracked }">
+                <span>
+                  库存数量
+                  <small v-if="!form.untracked && type === 'edit' && originalNum !== null && form.num !== originalNum">
+                    原库存 {{ originalNum }} → {{ form.num }}
+                  </small>
+                </span>
+                <span class="untracked-toggle">
+                  <small>不记库存</small>
+                  <el-switch v-model="form.untracked" size="small" aria-label="不记库存" />
+                </span>
+              </div>
+              <template v-if="!form.untracked">
+                <el-input-number v-model="form.num" :min="0" :max="100000" aria-label="库存数量" />
+                <div class="quick-steps">
+                  <button v-for="step in quickSteps" :key="step" type="button" @click="addStock(step)">+{{ step }}</button>
+                </div>
+              </template>
+            </div>
+          </template>
         </div>
       </section>
 
@@ -74,7 +170,7 @@
             <el-icon aria-hidden="true"><ArrowDown /></el-icon>
           </button>
           <div v-if="productLinks.length">
-            <span class="form-label">每件用量</span>
+            <span class="form-label">{{ form.printing ? "每件用量（份）" : "每件用量" }}</span>
             <div v-for="link in productLinks" :key="link.productId" class="product-link-row">
               <span>{{ productNames.get(link.productId) }}</span>
               <el-input-number
@@ -88,7 +184,7 @@
         </div>
       </section>
 
-      <button v-if="type === 'edit' && !form.untracked" class="link-row" type="button" @click="emit('history', form)">
+      <button v-if="type === 'edit' && !form.printing && !form.untracked" class="link-row" type="button" @click="emit('history', form)">
         <el-icon><Tickets /></el-icon>
         <span>查看库存流水</span>
         <el-icon><ArrowRight /></el-icon>
@@ -99,7 +195,7 @@
           type="primary"
           size="large"
           class="submit-button"
-          :disabled="!form.name.trim() || !isValidAmount(form.unitCost)"
+          :disabled="!form.name.trim() || (form.printing ? !printAmounts : !isValidAmount(form.unitCost))"
           @click="emit('submit')"
         >
           {{ type === "add" ? "添加备料" : "保存修改" }}
@@ -127,9 +223,9 @@
 
 <script lang="ts" setup>
 import { computed, ref, watch } from "vue";
-import { ArrowDown, ArrowRight, Box, Tickets } from "@element-plus/icons-vue";
-import { isValidAmount } from "@/utils/stockData";
-import type { EditorType, Material, MaterialProductLink, Product } from "@/types/stock";
+import { ArrowDown, ArrowRight, Box, Printer, Tickets } from "@element-plus/icons-vue";
+import { formatMoney, isValidAmount, printMaterialAmounts, printPricePerGram } from "@/utils/stockData";
+import type { EditorType, Material, MaterialProductLink, PrintFilament, Product } from "@/types/stock";
 
 const props = defineProps<{
   show: boolean;
@@ -137,6 +233,8 @@ const props = defineProps<{
   form: Material;
   products: Product[];
   productLinks: MaterialProductLink[];
+  printFilaments: PrintFilament[];
+  printPriceMultiplier: number;
 }>();
 
 const emit = defineEmits<{
@@ -144,10 +242,20 @@ const emit = defineEmits<{
   submit: [];
   history: [item: Material];
   "select-products": [productIds: string[]];
+  "configure-printing": [];
 }>();
 
 const quickSteps = [2, 5, 10];
+const printAmounts = computed(() => printMaterialAmounts(props.form.printing, props.printFilaments, props.printPriceMultiplier));
+const selectedFilament = computed(() => {
+  const id = props.form.printing?.filamentId;
+  return id ? props.printFilaments.find((item) => item.id === id) : undefined;
+});
+const selectedFilamentPricePerGram = computed(() => {
+  return selectedFilament.value ? printPricePerGram(selectedFilament.value, props.printPriceMultiplier) : undefined;
+});
 const originalNum = ref<number | null>(null);
+const printDraft = ref<Material["printing"]>();
 const productPickerShow = ref(false);
 const productNames = computed(() => new Map(props.products.map((product) => [product.id, product.name])));
 const selectedProductIds = computed({
@@ -157,17 +265,41 @@ const selectedProductIds = computed({
 const selectedProductsText = computed(() => selectedProductIds.value.map((id) => productNames.value.get(id)).filter(Boolean).join("、"));
 
 watch(() => props.show, (show) => {
-  if (show) originalNum.value = props.type === "edit" ? props.form.num : null;
-  else productPickerShow.value = false;
+  if (show) {
+    originalNum.value = props.type === "edit" ? props.form.num : null;
+    printDraft.value = props.form.printing;
+  } else {
+    productPickerShow.value = false;
+  }
 }, { immediate: true });
+
+watch(() => props.printFilaments, (filaments) => {
+  if (props.form.printing && !props.form.printing.filamentId && filaments.length) {
+    props.form.printing.filamentId = filaments[0].id;
+  }
+});
 
 const popupShow = computed({
   get: () => props.show,
   set: (value: boolean) => emit("update:show", value),
 });
 
+function formatUnitPrice(value: number) {
+  return String(Number(value.toPrecision(15)));
+}
+
 function addStock(step: number) {
   props.form.num = Math.min(100000, Number(((props.form.num || 0) + step).toPrecision(15)));
+}
+
+function changeMaterialType(printing: boolean) {
+  if (Boolean(props.form.printing) === printing) return;
+  if (printing) {
+    props.form.printing = printDraft.value ?? { filamentId: props.printFilaments[0]?.id ?? "", grams: 0 };
+  } else {
+    printDraft.value = props.form.printing;
+    props.form.printing = undefined;
+  }
 }
 
 function openProductPicker() {
@@ -178,10 +310,64 @@ function openProductPicker() {
 </script>
 
 <style lang="scss" scoped>
+.type-segment {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 42px;
+  margin-bottom: 12px;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--surface-muted);
+
+  button {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: color 0.2s ease;
+
+    .el-icon {
+      font-size: 15px;
+    }
+
+    &.active {
+      color: var(--accent-strong);
+      font-weight: 700;
+    }
+  }
+}
+
+.type-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 2px 6px rgba(20, 40, 60, 0.08);
+  transition: transform 0.22s cubic-bezier(0.3, 0.7, 0.4, 1);
+
+  .is-printing & {
+    transform: translateX(100%);
+  }
+}
+
 .editor-section {
   padding: 14px;
   border-radius: 18px;
-  background: var(--surface-muted);
+  background: var(--surface-soft);
 }
 
 .editor-section + .editor-section {
@@ -192,8 +378,31 @@ function openProductPicker() {
   margin: 0 0 14px;
 }
 
-.editor-section :deep(.el-input__wrapper) {
+.editor-section :deep(.el-input__wrapper),
+.editor-section :deep(.el-select__wrapper) {
   background: var(--surface);
+  box-shadow: 0 0 0 1px var(--divider) inset;
+}
+
+.editor-section :deep(.el-input__wrapper:hover),
+.editor-section :deep(.el-select__wrapper:hover) {
+  box-shadow: 0 0 0 1px var(--accent-border) inset;
+}
+
+.editor-section :deep(.el-input__wrapper.is-focus),
+.editor-section :deep(.el-select__wrapper.is-focused) {
+  background: var(--surface);
+  box-shadow: 0 0 0 1.5px var(--accent) inset, 0 0 0 3px var(--accent-ring);
+}
+
+.editor-section :deep(.el-input__suffix) {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.editor-section :deep(.el-input__suffix-inner > :first-child) {
+  margin-left: 4px;
 }
 
 .editor-section :deep(.el-input-number__decrease),
@@ -209,10 +418,99 @@ function openProductPicker() {
 
 .editor-section .product-picker-trigger {
   background: var(--surface);
+  box-shadow: 0 0 0 1px var(--divider) inset;
 }
 
 .editor-section .form-section-head strong small {
   background: var(--surface);
+}
+
+.print-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.inline-action {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+.print-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 2px;
+
+  &.is-empty .print-metric strong {
+    color: var(--text-subtle);
+  }
+}
+
+.print-metric {
+  padding: 11px 12px;
+  border-radius: 13px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--divider) inset;
+
+  span,
+  strong,
+  small {
+    display: block;
+  }
+
+  span {
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  strong {
+    margin-top: 4px;
+    color: var(--text-strong);
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+  }
+
+  small {
+    margin-top: 3px;
+    color: var(--text-subtle);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &.is-price strong {
+    color: var(--accent-strong);
+  }
+
+  &.is-profit {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+
+    strong {
+      margin-top: 0;
+    }
+
+    small {
+      margin: 0 0 0 auto;
+    }
+  }
 }
 
 .section-optional {
@@ -251,7 +549,6 @@ function openProductPicker() {
 .product-picker-trigger .el-icon {
   flex-shrink: 0;
 }
-
 
 .product-options :deep(.van-checkbox) {
   min-height: 44px;
@@ -302,5 +599,20 @@ function openProductPicker() {
 .quick-steps button:active {
   background: var(--header-icon-bg);
   color: var(--accent-strong);
+}
+</style>
+
+<style lang="scss">
+.filament-select-popper .filament-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  small {
+    color: var(--text-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
 }
 </style>

@@ -67,6 +67,7 @@ export function useMaterialStatus(materials: Ref<Material[]>, products: Ref<Prod
   }
 
   function materialGroupKey(item: Material): MaterialGroupKey {
+    if (item.printing) return "printing";
     if (item.untracked) return "untracked";
     if (!activeRelatedProducts(item.id).length) return "unlinked";
     return materialStatus(item);

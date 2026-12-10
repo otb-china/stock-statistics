@@ -17,7 +17,9 @@
               <b>{{ item.name }}</b>
               <span v-if="item.unitCost !== undefined" class="material-cost">{{ formatMoney(item.unitCost) }}</span>
             </span>
-            <small class="material-related">{{ relatedSummary(item.id) }}</small>
+            <small class="material-related">
+              <template v-if="item.printing">{{ item.printing.grams }} g/份 · </template>{{ relatedSummary(item.id) }}
+            </small>
           </button>
           <span v-if="!item.untracked" class="material-stock">
             <strong>{{ item.num }}</strong>
@@ -29,58 +31,86 @@
     </div>
   </div>
 
-  <details v-if="foldedGroups.length" class="material-group" @toggle="onFoldedToggle">
-    <summary class="material-group-summary">
+  <div v-if="foldedGroups.length" class="material-group" :class="{ 'is-open': foldedOpen }">
+    <button
+      class="material-group-summary"
+      type="button"
+      :aria-expanded="foldedOpen"
+      @click="foldedOpen = !foldedOpen"
+    >
       <span class="summary-label">
         其他备料
         <em class="summary-count">{{ foldedCount }}</em>
       </span>
       <el-icon class="summary-arrow"><ArrowDown /></el-icon>
-    </summary>
-    <el-input
-      v-if="foldedCount > 6 || foldedSearch"
-      v-model="foldedSearch"
-      class="folded-search"
-      placeholder="搜索备料名称"
-      aria-label="搜索其他备料"
-      :prefix-icon="Search"
-      clearable
-    />
-    <section v-for="group in filteredFoldedGroups" :key="group.key" class="material-subgroup">
-      <h4 class="material-subgroup-title">
-        <i class="group-dot" :class="'dot-' + group.key"></i>{{ group.title }} · {{ group.items.length }}
-      </h4>
-      <div class="material-list">
-        <SwipeRow
-          v-for="item in group.items"
-          :key="item.id"
-          :label="item.name"
-          :actions="rowActions(item)"
+    </button>
+    <div v-if="foldedOpen" ref="foldedBodyRef" class="folded-body">
+      <nav
+        v-if="foldedGroups.length > 1"
+        ref="anchorNavRef"
+        class="folded-anchors"
+        :class="{ 'is-stuck': isAnchorStuck }"
+        aria-label="备料分组跳转"
+      >
+        <button
+          v-for="group in foldedGroups"
+          :key="group.key"
+          :ref="(el) => setAnchorBtnRef(group.key, el)"
+          class="anchor-chip"
+          :class="{ active: activeAnchor === group.key }"
+          type="button"
+          :aria-current="activeAnchor === group.key ? 'location' : undefined"
+          @click="scrollToGroup(group.key)"
         >
-          <div class="material-item" :class="'is-' + group.key">
-            <button class="material-main" type="button" :aria-label="'编辑' + item.name" @click="emit('edit', item)">
-              <span class="material-title">
-                <b>{{ item.name }}</b>
-                <span v-if="item.unitCost !== undefined" class="material-cost">{{ formatMoney(item.unitCost) }}</span>
+          <span>{{ group.title }}</span>
+          <em>{{ group.items.length }}</em>
+        </button>
+      </nav>
+      <section
+        v-for="group in foldedGroups"
+        :key="group.key"
+        :ref="(el) => setSubgroupRef(group.key, el)"
+        class="material-subgroup"
+      >
+        <h4 class="material-subgroup-title">
+          <span class="subgroup-title-main">
+            <i class="group-dot" :class="'dot-' + group.key"></i>{{ group.title }}
+          </span>
+          <span class="subgroup-title-count">{{ group.items.length }} 种</span>
+        </h4>
+        <div class="material-list">
+          <SwipeRow
+            v-for="item in group.items"
+            :key="item.id"
+            :label="item.name"
+            :actions="rowActions(item)"
+          >
+            <div class="material-item" :class="'is-' + group.key">
+              <button class="material-main" type="button" :aria-label="'编辑' + item.name" @click="emit('edit', item)">
+                <span class="material-title">
+                  <b>{{ item.name }}</b>
+                  <span v-if="item.unitCost !== undefined" class="material-cost">{{ formatMoney(item.unitCost) }}</span>
+                </span>
+                <small class="material-related">
+                  <template v-if="item.printing">{{ item.printing.grams }} g/份 · </template>{{ relatedSummary(item.id) }}
+                </small>
+              </button>
+              <span v-if="!item.untracked" class="material-stock">
+                <strong>{{ item.num }}</strong>
+                <small>库存</small>
               </span>
-              <small class="material-related">{{ relatedSummary(item.id) }}</small>
-            </button>
-            <span v-if="!item.untracked" class="material-stock">
-              <strong>{{ item.num }}</strong>
-              <small>库存</small>
-            </span>
-            <button v-if="!item.untracked" class="material-restock" type="button" :aria-label="'为' + item.name + '补货'" @click="emit('restock', item)">补货</button>
-          </div>
-        </SwipeRow>
-      </div>
-    </section>
-    <p v-if="!filteredFoldedGroups.length" class="folded-empty">没有匹配的备料</p>
-  </details>
+              <button v-if="!item.untracked" class="material-restock" type="button" :aria-label="'为' + item.name + '补货'" @click="emit('restock', item)">补货</button>
+            </div>
+          </SwipeRow>
+        </div>
+      </section>
+    </div>
+  </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, ref } from "vue";
-import { ArrowDown, Delete, Search, Tickets } from "@element-plus/icons-vue";
+import { computed, nextTick, onUnmounted, ref, watch, type ComponentPublicInstance } from "vue";
+import { ArrowDown, Delete, Tickets } from "@element-plus/icons-vue";
 import SwipeRow from "@/components/SwipeRow.vue";
 import { formatMoney } from "@/utils/stockData";
 import type { Material, MaterialGroupKey } from "@/types/stock";
@@ -89,9 +119,12 @@ const GROUPS = [
   { key: "danger", title: "缺货", folded: false },
   { key: "warning", title: "预警", folded: false },
   { key: "safe", title: "库存正常", folded: true },
+  { key: "printing", title: "打印耗材", folded: true },
   { key: "untracked", title: "不记库存", folded: true },
   { key: "unlinked", title: "未关联货品", folded: true },
 ] as const satisfies { key: MaterialGroupKey; title: string; folded: boolean }[];
+
+type FoldedGroupKey = Extract<(typeof GROUPS)[number], { folded: true }>["key"];
 
 const props = defineProps<{
   materials: Material[];
@@ -106,7 +139,19 @@ const emit = defineEmits<{
   history: [item: Material];
 }>();
 
-const foldedSearch = ref("");
+const foldedOpen = ref(false);
+const foldedBodyRef = ref<HTMLElement | null>(null);
+const anchorNavRef = ref<HTMLElement | null>(null);
+const activeAnchor = ref<FoldedGroupKey | null>(null);
+const isAnchorStuck = ref(false);
+
+const subgroupRefs = new Map<FoldedGroupKey, HTMLElement>();
+const anchorBtnRefs = new Map<FoldedGroupKey, HTMLButtonElement>();
+
+let scrollListening = false;
+let programmaticScroll = false;
+let scrollLockTimer: number | undefined;
+let scrollRaf = 0;
 
 const groups = computed(() => {
   const visible = [...props.materials]
@@ -119,20 +164,150 @@ const openGroups = computed(() => groups.value.filter((group) => !group.folded))
 const foldedGroups = computed(() => groups.value.filter((group) => group.folded));
 const foldedCount = computed(() => foldedGroups.value.reduce((sum, group) => sum + group.items.length, 0));
 
-const filteredFoldedGroups = computed(() => {
-  const query = foldedSearch.value.trim().toLowerCase();
-  if (!query) return foldedGroups.value;
-  return foldedGroups.value
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => item.name.toLowerCase().includes(query)),
-    }))
-    .filter((group) => group.items.length);
+function setSubgroupRef(key: FoldedGroupKey, el: Element | ComponentPublicInstance | null) {
+  if (el instanceof HTMLElement) subgroupRefs.set(key, el);
+  else subgroupRefs.delete(key);
+}
+
+function setAnchorBtnRef(key: FoldedGroupKey, el: Element | ComponentPublicInstance | null) {
+  if (el instanceof HTMLButtonElement) anchorBtnRefs.set(key, el);
+  else anchorBtnRefs.delete(key);
+}
+
+function getHeaderBottom() {
+  const header = document.querySelector(".page-header");
+  return header ? header.getBoundingClientRect().bottom : 68;
+}
+
+function getStickyBottomOffset() {
+  return getHeaderBottom() + (anchorNavRef.value?.offsetHeight ?? 0);
+}
+
+function updateStickyState() {
+  const nav = anchorNavRef.value;
+  const body = foldedBodyRef.value;
+  if (!nav || !body) {
+    isAnchorStuck.value = false;
+    return;
+  }
+  const stickyTop = getHeaderBottom();
+  const navRect = nav.getBoundingClientRect();
+  const bodyRect = body.getBoundingClientRect();
+  isAnchorStuck.value = bodyRect.top < stickyTop - 1 && navRect.top <= stickyTop + 1 && navRect.bottom > stickyTop;
+}
+
+function updateActiveFromScroll() {
+  const list = foldedGroups.value;
+  if (!list.length) {
+    activeAnchor.value = null;
+    return;
+  }
+  const threshold = getStickyBottomOffset() + 12;
+  let current: FoldedGroupKey = list[0].key;
+  for (const group of list) {
+    const el = subgroupRefs.get(group.key);
+    if (el && el.getBoundingClientRect().top <= threshold) {
+      current = group.key;
+    }
+  }
+  activeAnchor.value = current;
+}
+
+function scrollChipIntoView(key: FoldedGroupKey) {
+  const nav = anchorNavRef.value;
+  const btn = anchorBtnRefs.get(key);
+  if (!nav || !btn) return;
+  const targetLeft = btn.offsetLeft - (nav.clientWidth - btn.offsetWidth) / 2;
+  nav.scrollTo({ left: Math.max(0, targetLeft), behavior: "smooth" });
+}
+
+function scrollToGroup(key: FoldedGroupKey) {
+  activeAnchor.value = key;
+  const el = subgroupRefs.get(key);
+  if (!el) return;
+  programmaticScroll = true;
+  window.clearTimeout(scrollLockTimer);
+  scrollLockTimer = window.setTimeout(() => {
+    programmaticScroll = false;
+  }, 650);
+  const targetTop = el.getBoundingClientRect().top + window.scrollY - getStickyBottomOffset() - 4;
+  window.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+}
+
+function cancelProgrammaticLock() {
+  if (!programmaticScroll) return;
+  programmaticScroll = false;
+  window.clearTimeout(scrollLockTimer);
+}
+
+function onWindowScroll() {
+  if (programmaticScroll) {
+    window.clearTimeout(scrollLockTimer);
+    scrollLockTimer = window.setTimeout(() => {
+      programmaticScroll = false;
+    }, 120);
+  }
+  if (scrollRaf) return;
+  scrollRaf = window.requestAnimationFrame(() => {
+    scrollRaf = 0;
+    updateStickyState();
+    if (!programmaticScroll) updateActiveFromScroll();
+  });
+}
+
+function syncScrollListeners(active: boolean) {
+  if (active === scrollListening) return;
+  scrollListening = active;
+  if (active) {
+    window.addEventListener("scroll", onWindowScroll, { passive: true });
+    window.addEventListener("resize", onWindowScroll, { passive: true });
+    window.addEventListener("wheel", cancelProgrammaticLock, { passive: true });
+    window.addEventListener("touchstart", cancelProgrammaticLock, { passive: true });
+  } else {
+    window.removeEventListener("scroll", onWindowScroll);
+    window.removeEventListener("resize", onWindowScroll);
+    window.removeEventListener("wheel", cancelProgrammaticLock);
+    window.removeEventListener("touchstart", cancelProgrammaticLock);
+    if (scrollRaf) {
+      window.cancelAnimationFrame(scrollRaf);
+      scrollRaf = 0;
+    }
+    cancelProgrammaticLock();
+    isAnchorStuck.value = false;
+  }
+}
+
+watch(
+  [foldedOpen, () => foldedGroups.value.map((group) => group.key).join(",")],
+  async ([open]) => {
+    const keys = foldedGroups.value.map((group) => group.key);
+    if (!keys.length) {
+      foldedOpen.value = false;
+      activeAnchor.value = null;
+      syncScrollListeners(false);
+      return;
+    }
+    if (!activeAnchor.value || !keys.includes(activeAnchor.value)) {
+      activeAnchor.value = keys[0];
+    }
+    const needTracking = open && keys.length > 1;
+    syncScrollListeners(needTracking);
+    if (needTracking) {
+      await nextTick();
+      updateStickyState();
+      updateActiveFromScroll();
+    }
+  },
+  { immediate: true },
+);
+
+watch(activeAnchor, (key) => {
+  if (key && foldedOpen.value) scrollChipIntoView(key);
 });
 
-function onFoldedToggle(event: Event) {
-  if (!(event.target as HTMLDetailsElement).open) foldedSearch.value = "";
-}
+onUnmounted(() => {
+  syncScrollListeners(false);
+});
 
 function rowActions(item: Material) {
   return [
@@ -151,21 +326,21 @@ function rowActions(item: Material) {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  width: 100%;
   padding: 8px 4px 4px;
+  border: 0;
+  background: transparent;
   color: var(--text-muted);
+  font: inherit;
   font-size: 13px;
   font-weight: 500;
+  text-align: left;
   cursor: pointer;
-  list-style: none;
 }
 
 .material-group + .material-group .material-group-summary {
   padding-top: 12px;
   border-top: 1px solid var(--divider);
-}
-
-.material-group-summary::-webkit-details-marker {
-  display: none;
 }
 
 .summary-label {
@@ -186,56 +361,95 @@ function rowActions(item: Material) {
   line-height: 16px;
 }
 
-details[open] .material-group-summary {
-  margin-bottom: 8px;
+.material-group.is-open .material-group-summary {
+  margin-bottom: 4px;
 }
 
-.folded-search {
-  margin-bottom: 10px;
+.folded-body {
+  position: relative;
+}
 
-  :deep(.el-input__wrapper) {
-    min-height: 38px;
-    padding: 0 12px;
-    border-radius: 11px;
-    background: var(--field-bg);
-    box-shadow: 0 0 0 1px transparent inset;
-    transition: box-shadow 0.15s ease, background-color 0.15s ease;
+.folded-anchors {
+  position: sticky;
+  top: var(--page-header-height, calc(68px + env(safe-area-inset-top)));
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 8px 0 10px;
+  background: var(--surface);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  transition: box-shadow 0.2s ease;
+
+  &::-webkit-scrollbar {
+    display: none;
   }
 
-  :deep(.el-input__wrapper.is-focus) {
-    background: var(--surface);
-    box-shadow: 0 0 0 1.5px var(--accent) inset, 0 0 0 3px var(--accent-ring);
-  }
-
-  :deep(.el-input__inner) {
-    color: var(--text-strong);
-    font-size: 13px;
-  }
-
-  :deep(.el-input__prefix) {
-    color: var(--text-subtle);
+  &.is-stuck {
+    box-shadow: 0 1px 0 var(--divider), 0 6px 14px -8px rgba(20, 40, 60, 0.14);
   }
 }
 
-.folded-empty {
-  margin: 0;
-  padding: 16px 0 8px;
-  color: var(--text-muted);
-  font-size: 12px;
-  text-align: center;
+.anchor-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+
+  em {
+    color: var(--text-muted);
+    font-size: 12px;
+    font-style: normal;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
+
+  &.active {
+    background: var(--accent);
+    color: #ffffff;
+
+    em {
+      color: rgba(255, 255, 255, 0.82);
+    }
+  }
 }
 
 .group-dot {
   display: inline-block;
   width: 7px;
   height: 7px;
-  margin-right: 8px;
   border-radius: 50%;
-  vertical-align: middle;
+  flex-shrink: 0;
 }
 
 .dot-safe {
   background: var(--accent);
+}
+
+.dot-printing {
+  box-sizing: border-box;
+  border: 2px solid var(--accent);
+  background: var(--header-icon-bg);
 }
 
 .dot-unlinked {
@@ -252,12 +466,13 @@ details[open] .material-group-summary {
   transition: transform 0.2s ease;
 }
 
-details[open] .summary-arrow {
+.material-group.is-open .summary-arrow {
   transform: rotate(180deg);
 }
 
 .material-subgroup {
   margin-bottom: 4px;
+  scroll-margin-top: calc(var(--page-header-height, calc(68px + env(safe-area-inset-top))) + 54px);
 }
 
 .material-subgroup + .material-subgroup {
@@ -265,10 +480,27 @@ details[open] .summary-arrow {
 }
 
 .material-subgroup-title {
-  margin: 2px 4px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 4px 8px;
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.subgroup-title-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.subgroup-title-count {
   color: var(--text-muted);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .material-list {

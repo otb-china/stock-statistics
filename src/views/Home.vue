@@ -27,7 +27,18 @@
         <div class="stats-main">
           <div class="stats-primary">
             <span class="stats-label">本月净收入</span>
-            <strong class="stats-value"><small>¥</small>{{ formatMoney(currentMonthTotals.netIncome, "") }}</strong>
+            <strong class="stats-value">{{ currentMonthNetDisplay.sign }}<small>¥</small>{{ currentMonthNetDisplay.amount }}</strong>
+            <div v-if="currentMonthTotals.hasPrintIncome" class="stats-breakdown">
+              <span class="stats-breakdown-item">
+                <em>订单</em>
+                <b>{{ formatMoney(currentMonthTotals.orderIncome) }}</b>
+              </span>
+              <i class="stats-breakdown-sep" aria-hidden="true"></i>
+              <span class="stats-breakdown-item">
+                <em>耗材</em>
+                <b>{{ formatMoney(currentMonthTotals.printIncome) }}</b>
+              </span>
+            </div>
           </div>
           <div class="stats-secondary">
             <span class="stats-label">本月流水</span>
@@ -35,13 +46,24 @@
           </div>
         </div>
         <div class="stats-foot">
-          <div>
-            <span>累计净收入</span>
-            <strong>{{ formatMoney(orderTotals.netIncome) }}</strong>
+          <div class="stats-foot-primary">
+            <span class="stats-foot-label">累计净收入</span>
+            <strong class="stats-foot-value">{{ formatMoney(orderTotals.netIncome) }}</strong>
+            <div v-if="orderTotals.hasPrintIncome" class="stats-breakdown is-compact">
+              <span class="stats-breakdown-item">
+                <em>订单</em>
+                <b>{{ formatMoney(orderTotals.orderIncome) }}</b>
+              </span>
+              <i class="stats-breakdown-sep" aria-hidden="true"></i>
+              <span class="stats-breakdown-item">
+                <em>耗材</em>
+                <b>{{ formatMoney(orderTotals.printIncome) }}</b>
+              </span>
+            </div>
           </div>
-          <div>
-            <span>累计流水</span>
-            <strong>{{ formatMoney(orderTotals.revenue) }}</strong>
+          <div class="stats-foot-secondary">
+            <span class="stats-foot-label">累计流水</span>
+            <strong class="stats-foot-value">{{ formatMoney(orderTotals.revenue) }}</strong>
           </div>
         </div>
         <span class="stats-deco" aria-hidden="true"></span>
@@ -99,6 +121,7 @@
           :products="productsList"
           :materials="data"
           :craftable-count-for-product="craftableCountForProduct"
+          :print-profit-for-recipe="printProfitForRecipe"
           @edit="openProductEditor"
           @order="openCreateOrder"
           @toggle-status="toggleProductStatus"
@@ -159,17 +182,30 @@
               swipe-to-trigger
             >
               <button class="order-edit" type="button" @click="beforeUpd(row.order)">
-                <span class="order-date-badge" :class="{ 'is-today': row.date.isToday }" aria-hidden="true">
-                  <small>{{ row.date.month }}</small>
-                  <b>{{ row.date.day }}</b>
+                <span class="order-main">
+                  <span class="order-date-badge" :class="{ 'is-today': row.date.isToday }" aria-hidden="true">
+                    <small>{{ row.date.month }}</small>
+                    <b>{{ row.date.day }}</b>
+                  </span>
+                  <span class="order-info">
+                    <strong>{{ row.order.title }}</strong>
+                    <small>{{ row.date.label }} · {{ row.order.quantity }} 件 · 实收 {{ formatMoney(row.order.value) }}</small>
+                  </span>
+                  <span class="order-amount">
+                    <strong :class="'is-' + row.income.tone">{{ row.income.text }}</strong>
+                    <small>净收入</small>
+                  </span>
                 </span>
-                <span class="order-info">
-                  <strong>{{ row.order.title }}</strong>
-                  <small>{{ row.date.label }} · {{ row.order.quantity }} 件</small>
-                </span>
-                <span class="order-amount">
-                  <strong :class="'is-' + row.income.tone">{{ row.income.text }}</strong>
-                  <small>实收 {{ formatMoney(row.order.value) }}</small>
+                <span v-if="row.income.breakdown?.printIncome" class="order-breakdown">
+                  <span class="order-breakdown-item" :class="{ 'is-loss': row.income.breakdown.orderIncome < 0 }">
+                    <em>订单</em>
+                    <b>{{ formatMoney(row.income.breakdown.orderIncome / 100) }}</b>
+                  </span>
+                  <i class="order-breakdown-sep" aria-hidden="true"></i>
+                  <span class="order-breakdown-item" :class="{ 'is-loss': row.income.breakdown.printIncome < 0 }">
+                    <em>耗材</em>
+                    <b>{{ formatMoney(row.income.breakdown.printIncome / 100) }}</b>
+                  </span>
                 </span>
               </button>
             </SwipeRow>
@@ -215,6 +251,9 @@
       :form="materialEditor.form"
       :products="activeProducts"
       :product-links="materialEditor.productLinks"
+      :print-filaments="printFilaments"
+      :print-price-multiplier="printPriceMultiplier"
+      @configure-printing="openPrintFilamentConfig"
       @select-products="setMaterialLinkedProducts"
       @submit="submitMaterialEditor"
       @history="openStockHistory"
@@ -270,6 +309,7 @@
       :limiting-materials="limitingMaterials(productEditor.form)"
       :shared-materials="sharedMaterials(productEditor.form)"
       :materials="data"
+      :print-profit-for-recipe="printProfitForRecipe"
       @set-recipe-materials="setRecipeMaterials"
       @remove-recipe="removeRecipeItem"
       @submit="submitProductEditor"
@@ -282,11 +322,20 @@
       :current-theme-name="currentThemeOption.name"
       :last-export="lastExport"
       :recovery-summary="recoverySummary"
+      @configure-printing="openPrintFilamentConfig"
       @set-theme="setTheme"
       @export="exportAllData"
       @open-import="openImportExport"
       @reset="resetAllData"
       @restore="restoreRecovery"
+    />
+
+    <PrintFilamentPopup
+      v-model:show="printFilamentConfigShow"
+      :filaments="printFilaments"
+      :multiplier="printPriceMultiplier"
+      :used-filament-ids="usedFilamentIds"
+      @save="savePrintFilaments"
     />
 
     <ImportDataPopup
@@ -345,10 +394,11 @@ import StockHistoryPopup from "@/components/StockHistoryPopup.vue";
 import { useStockRecords } from "@/composables/useStockRecords";
 import { storageKeys } from "@/utils/toolStorage";
 import { LStorage, reportSaveError } from "@/utils/localStorage.ts";
-import { formatMoney, orderNetIncomeCents, summarizeOrders } from "@/utils/stockData";
+import { formatMoney, orderIncomeBreakdownCents, recipePrintProfit, summarizeOrders } from "@/utils/stockData";
 import ImportDataPopup from "@/components/ImportDataPopup.vue";
 import MaterialEditorPopup from "@/components/MaterialEditorPopup.vue";
 import MaterialList from "@/components/MaterialList.vue";
+import PrintFilamentPopup from "@/components/PrintFilamentPopup.vue";
 import OrderEditorPopup from "@/components/OrderEditorPopup.vue";
 import ProductEditorPopup from "@/components/ProductEditorPopup.vue";
 import ProductList from "@/components/ProductList.vue";
@@ -363,6 +413,8 @@ import type { ThemeKey } from "@/config/themes";
 import type {
   Material,
   MaterialGroupKey,
+  PrintFilament,
+  ProductRecipe,
 } from "@/types/stock";
 import { Box, Delete, Goods, Plus, Right, Setting, Tickets, Top } from "@element-plus/icons-vue";
 import dayjs from "dayjs";
@@ -391,6 +443,27 @@ function openStockHistory(item: Material) {
   history.value = { show: true, materialId: item.id };
 }
 const settingsPopup = ref(false);
+const printFilamentConfigShow = ref(false);
+const printFilaments = computed(() => stock.records.value.data.printFilaments);
+const printPriceMultiplier = computed(() => stock.records.value.data.printPriceMultiplier);
+
+function printProfitForRecipe(recipe: ProductRecipe[]) {
+  return recipePrintProfit(recipe, data.value, printFilaments.value, printPriceMultiplier.value);
+}
+const usedFilamentIds = computed(() => new Set(data.value.flatMap((item) =>
+  item.printing ? [item.printing.filamentId] : [],
+)));
+
+function openPrintFilamentConfig() {
+  settingsPopup.value = false;
+  printFilamentConfigShow.value = true;
+}
+
+async function savePrintFilaments(filaments: PrintFilament[], multiplier: number) {
+  if (await stock.commit({ printFilaments: filaments, printPriceMultiplier: multiplier })) {
+    printFilamentConfigShow.value = false;
+  }
+}
 
 const themeStorage = LStorage.new(storageKeys.theme);
 const currentThemeOption = computed(() => {
@@ -443,6 +516,7 @@ const {
   del,
 } = useOrderActions({
   materials: data,
+  printProfitForRecipe,
   products,
   activeProducts,
   orders,
@@ -482,7 +556,7 @@ const {
   setMaterialLinkedProducts,
   submitMaterialEditor,
   removeMaterial,
-} = useMaterialEditor(data, products, stock.commit);
+} = useMaterialEditor(data, products, printFilaments, printPriceMultiplier, stock.commit);
 
 const {
   productEditor,
@@ -518,6 +592,11 @@ const today = ref(dayjs().startOf("day"));
 let dateRefreshTimer: number | undefined;
 const currentMonth = computed(() => today.value.format("YYYY-MM"));
 const currentMonthTotals = computed(() => orderInfo.value.monthData.find((item) => item.month === currentMonth.value) ?? summarizeOrders([]));
+const currentMonthNetDisplay = computed(() => {
+  const text = formatMoney(currentMonthTotals.value.netIncome, "");
+  const negative = text.startsWith("-");
+  return { sign: negative ? "-" : "", amount: negative ? text.slice(1) : text };
+});
 
 function refreshToday() {
   const now = dayjs();
@@ -533,13 +612,12 @@ const visibleOrderRows = computed(() => OrderData.value.slice(0, orderVisibleCou
 })));
 const remainingOrderCount = computed(() => Math.max(0, OrderData.value.length - visibleOrderRows.value.length));
 
-function orderIncomeInfo(order: Parameters<typeof orderNetIncomeCents>[0]) {
-  const cents = orderNetIncomeCents(order);
-  if (cents === undefined) return { text: "—", tone: "flat" as const };
-  const amount = cents / 100;
-  if (cents > 0) return { text: "+" + formatMoney(amount), tone: "positive" as const };
-  if (cents < 0) return { text: formatMoney(amount), tone: "loss" as const };
-  return { text: formatMoney(0), tone: "flat" as const };
+function orderIncomeInfo(order: Parameters<typeof orderIncomeBreakdownCents>[0]) {
+  const breakdown = orderIncomeBreakdownCents(order);
+  const cents = breakdown?.netIncome ?? 0;
+  const text = breakdown ? (cents > 0 ? "+" : "") + formatMoney(cents / 100) : "—";
+  const tone = cents > 0 ? "positive" : cents < 0 ? "loss" : "flat";
+  return { text, tone, breakdown };
 }
 
 const currentMonthLabel = computed(() => today.value.format("YYYY年M月"));
@@ -587,6 +665,7 @@ function countMaterialsByGroup() {
     danger: 0,
     warning: 0,
     safe: 0,
+    printing: 0,
     unlinked: 0,
     untracked: 0,
   });
@@ -627,6 +706,7 @@ onUnmounted(() => {
 
 <style lang="scss" scoped>
 .home-page {
+  --page-header-height: calc(68px + env(safe-area-inset-top));
   position: relative;
   min-height: 100vh;
   overflow-x: clip;
@@ -643,7 +723,7 @@ onUnmounted(() => {
   gap: 14px;
   max-width: 720px;
   margin: 0 auto;
-  padding: calc(72px + env(safe-area-inset-top)) 14px 0;
+  padding: calc(var(--page-header-height) + 4px) 14px 0;
 }
 
 .page-header {
@@ -657,7 +737,7 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 12px;
   box-sizing: border-box;
-  height: calc(68px + env(safe-area-inset-top));
+  height: var(--page-header-height);
   padding: env(safe-area-inset-top) max(16px, calc(50% - 344px)) 0;
   background: var(--page-bg);
   transition: box-shadow 0.2s ease;
@@ -726,11 +806,11 @@ onUnmounted(() => {
 .stats-card {
   position: relative;
   overflow: hidden;
-  padding: 18px 18px 14px;
+  padding: 18px 16px 16px;
   border-radius: 24px;
   background: var(--stat-income-bg);
   color: var(--stat-income-text);
-  box-shadow: var(--submit-btn-shadow);
+  box-shadow: var(--submit-btn-shadow), var(--stat-income-shadow);
 }
 
 .stats-top {
@@ -750,41 +830,47 @@ onUnmounted(() => {
 }
 
 .stats-orders {
-  opacity: 0.8;
+  color: rgba(255, 255, 255, 0.82);
+  font-variant-numeric: tabular-nums;
 }
 
 .stats-main {
   position: relative;
   z-index: 1;
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   margin-top: 16px;
 }
 
+.stats-primary {
+  flex: 1;
+  min-width: 0;
+}
+
 .stats-label {
   display: block;
+  color: rgba(255, 255, 255, 0.78);
   font-size: 12px;
-  opacity: 0.78;
 }
 
 .stats-value {
   display: block;
   margin-top: 6px;
-  font-size: clamp(32px, 10vw, 42px);
+  font-size: clamp(32px, 9.5vw, 40px);
   font-weight: 800;
-  line-height: 1;
+  line-height: 1.05;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
-.stats-value small,
-.stats-secondary small {
+.stats-value small {
   margin-right: 2px;
-  font-size: 0.5em;
-  font-weight: 600;
+  font-size: 0.56em;
+  font-weight: 700;
+  opacity: 0.9;
 }
 
 .stats-secondary {
@@ -794,39 +880,104 @@ onUnmounted(() => {
 
 .stats-secondary strong {
   display: block;
-  margin-top: 6px;
+  margin-top: 8px;
   font-size: 20px;
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
+}
+
+.stats-secondary small {
+  margin-right: 1px;
+  font-size: 0.65em;
+  font-weight: 600;
+  opacity: 0.88;
+}
+
+.stats-breakdown {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 10px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 12px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+
+  &.is-compact {
+    margin-top: 6px;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    font-size: 11px;
+  }
+}
+
+.stats-breakdown-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+
+  em {
+    color: rgba(255, 255, 255, 0.74);
+    font-style: normal;
+    font-weight: 500;
+  }
+
+  b {
+    color: #ffffff;
+    font-weight: 600;
+  }
+}
+
+.stats-breakdown-sep {
+  width: 1px;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.28);
 }
 
 .stats-foot {
   position: relative;
   z-index: 1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 18px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
-.stats-foot > div + div {
-  padding-left: 14px;
-  border-left: 1px solid rgba(255, 255, 255, 0.16);
+.stats-foot-primary {
+  flex: 1;
+  min-width: 0;
 }
 
-.stats-foot span {
+.stats-foot-secondary {
+  flex-shrink: 0;
+  text-align: right;
+}
+
+.stats-foot-label {
   display: block;
+  color: rgba(255, 255, 255, 0.74);
   font-size: 11px;
-  opacity: 0.72;
 }
 
-.stats-foot strong {
+.stats-foot-value {
   display: block;
-  margin-top: 3px;
-  font-size: 15px;
+  margin-top: 4px;
+  font-size: 17px;
   font-weight: 700;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1028,17 +1179,23 @@ button.block-title {
 
 .order-edit {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
   width: 100%;
-  min-height: 64px;
-  padding: 10px 2px;
+  padding: 11px 2px;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.order-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 42px;
 }
 
 .order-date-badge {
@@ -1095,13 +1252,18 @@ button.block-title {
 .order-info small {
   display: block;
   margin-top: 3px;
+  overflow: hidden;
   color: var(--text-muted);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .order-amount {
   flex-shrink: 0;
   text-align: right;
+  line-height: 1.2;
 }
 
 .order-amount strong {
@@ -1122,10 +1284,52 @@ button.block-title {
 
 .order-amount small {
   display: block;
-  margin-top: 2px;
+  margin-top: 3px;
   color: var(--text-subtle);
   font-size: 11px;
-  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.order-breakdown {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-end;
+  gap: 8px;
+  margin-top: 7px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--surface-soft);
+  line-height: 1.3;
+}
+
+.order-breakdown-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 11px;
+  white-space: nowrap;
+
+  em {
+    color: var(--text-muted);
+    font-style: normal;
+    font-weight: 500;
+  }
+
+  b {
+    color: var(--text-main);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &.is-loss b {
+    color: var(--danger-text);
+  }
+}
+
+.order-breakdown-sep {
+  width: 1px;
+  height: 10px;
+  background: var(--divider);
 }
 
 .order-more-bar {

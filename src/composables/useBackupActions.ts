@@ -3,7 +3,10 @@ import dayjs from "dayjs";
 import { showConfirmDialog } from "vant";
 import { toastSuccess } from "@/utils/toast";
 import {
+  applyPrintMaterialUnitPrices,
   assertValidBackupData,
+  defaultPrintFilaments,
+  DEFAULT_PRINT_PRICE_MULTIPLIER,
   normalizeMaterials,
   normalizeOrders,
   normalizeProducts,
@@ -73,10 +76,14 @@ export function useBackupActions(
         createdAt: typeof parsed.createdAt === "string" && Number.isFinite(Date.parse(parsed.createdAt))
           ? parsed.createdAt : "",
         data: {
-          materials: normalizeMaterials(resolved.materials),
+          materials: applyPrintMaterialUnitPrices(
+            normalizeMaterials(resolved.materials), resolved.printFilaments, resolved.printPriceMultiplier,
+          ),
           products: normalizeProducts(resolved.products),
           orders: normalizeOrders(resolved.orders),
           movements: resolved.movements,
+          printFilaments: resolved.printFilaments,
+          printPriceMultiplier: resolved.printPriceMultiplier,
         },
         error: "",
       };
@@ -99,7 +106,10 @@ export function useBackupActions(
       message: "清空全部数据？清空前的数据会保留在最近可恢复备份中。",
       confirmButtonText: "确认清空",
       className: "danger-dialog",
-    }).then(() => replace({ materials: [], products: [], orders: [], movements: [] }, "数据已清空，可在设置中恢复"))
+    }).then(() => replace({
+      materials: [], products: [], orders: [], movements: [], printFilaments: defaultPrintFilaments(),
+      printPriceMultiplier: DEFAULT_PRINT_PRICE_MULTIPLIER,
+    }, "数据已清空，可在设置中恢复"))
       .catch(() => {});
   }
 
@@ -111,8 +121,8 @@ export function useBackupActions(
       message: `将恢复 ${recoverySummary.value}。恢复前的当前数据也会保留为可恢复备份。`,
       confirmButtonText: "确认恢复",
     }).then(() => {
-      const { materials, products, orders, movements }: StockBackup = recovery;
-      replace({ materials, products, orders, movements }, "已恢复备份");
+      const { createdAt: _createdAt, ...data }: StockBackup = recovery;
+      replace(data, "已恢复备份");
     }).catch(() => {});
   }
 
